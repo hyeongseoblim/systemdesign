@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@astryxdesign/core/Button";
 import CardBody from "@/components/CardBody";
 import { InterviewDetail, sendAnswer, finishInterview } from "@/lib/api";
 
@@ -17,7 +18,6 @@ export default function InterviewChat({
 
   const active = session.status === "ACTIVE";
 
-  // 새 턴이 붙거나 로딩 상태가 바뀌면 항상 마지막이 보이도록
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [session.turns.length, busy, session.feedbackMd]);
@@ -51,7 +51,6 @@ export default function InterviewChat({
     }
   }
 
-  // Cmd/Ctrl+Enter 전송 — 답변이 길어 줄바꿈을 자주 쓰기 때문에 Enter는 개행 유지
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
@@ -73,11 +72,7 @@ export default function InterviewChat({
       {busy === "answer" && (
         <div className="turn interviewer">
           <span className="who">면접관</span>
-          <div className="bubble thinking">
-            <i />
-            <i />
-            <i />
-          </div>
+          <div className="bubble">답변을 정리하고 있어요…</div>
         </div>
       )}
 
@@ -85,7 +80,7 @@ export default function InterviewChat({
         <section className="feedback">
           <h2>면접 피드백</h2>
           <CardBody md={session.feedbackMd} />
-          <p className="usage">
+          <p className="hint">
             입력 {session.usage.inputTokens.toLocaleString()} · 출력{" "}
             {session.usage.outputTokens.toLocaleString()} · 캐시 재사용{" "}
             {session.usage.cacheReadTokens.toLocaleString()} 토큰
@@ -94,7 +89,7 @@ export default function InterviewChat({
       )}
 
       {busy === "finish" && (
-        <p className="hint center">면접 전체를 평가하는 중입니다…</p>
+        <p className="hint">면접 전체를 평가하는 중입니다…</p>
       )}
 
       {error && <p className="form-error">{error}</p>}
@@ -110,20 +105,20 @@ export default function InterviewChat({
             disabled={busy !== null}
           />
           <div className="composer-actions">
-            <button
-              className="ghost-btn"
+            <Button
+              className="app-control"
+              variant="secondary"
+              label="면접 종료 · 피드백 받기"
               onClick={finish}
-              disabled={busy !== null}
-            >
-              면접 종료 · 피드백 받기
-            </button>
-            <button
-              className="primary-btn"
+              isDisabled={busy !== null}
+            />
+            <Button
+              className="app-control"
+              variant="primary"
+              label={busy === "answer" ? "전송 중…" : "답변 전송"}
               onClick={submit}
-              disabled={busy !== null || !draft.trim()}
-            >
-              {busy === "answer" ? "전송 중…" : "답변 전송"}
-            </button>
+              isDisabled={busy !== null || !draft.trim()}
+            />
           </div>
           <p className="hint">⌘/Ctrl + Enter 로도 전송됩니다.</p>
         </div>

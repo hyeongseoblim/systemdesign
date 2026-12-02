@@ -1,10 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 
 export default function SaveOfflineCard({ cardId }: { cardId: string }) {
   const [status, setStatus] = useState<"idle" | "saved" | "error" | "unavailable">("idle");
+  const [alreadyCached, setAlreadyCached] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function checkSaved() {
+      if (!window.caches) return;
+      try {
+        const path = `/cards/${encodeURIComponent(cardId)}`;
+        const pages = await caches.open("study-with-job-pages-v3");
+        const match = await pages.match(path) || await pages.match(location.href);
+        if (active && match) setAlreadyCached(true);
+      } catch {
+        // Ignore cache probe failure.
+      }
+    }
+    void checkSaved();
+    return () => { active = false; };
+  }, [cardId]);
 
   async function saveCard() {
     if (!navigator.serviceWorker?.controller || !window.caches) {
@@ -28,8 +47,10 @@ export default function SaveOfflineCard({ cardId }: { cardId: string }) {
         const src = element.getAttribute("src") ?? element.getAttribute("href");
         if (!src) continue;
         const url = new URL(src, location.origin);
-        if (url.origin === location.origin &&
-            (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/diagrams/"))) {
+        if (
+          url.origin === location.origin &&
+          (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/diagrams/"))
+        ) {
           assets.add(url.href);
         }
       }
@@ -46,6 +67,7 @@ export default function SaveOfflineCard({ cardId }: { cardId: string }) {
       await pages.put(path, response);
       const cards = (await pages.keys()).filter(key => new URL(key.url).pathname.startsWith("/cards/"));
       await Promise.all(cards.slice(0, Math.max(0, cards.length - 20)).map(key => pages.delete(key)));
+      setAlreadyCached(true);
       setStatus("saved");
     } catch {
       setStatus("error");
@@ -54,7 +76,8 @@ export default function SaveOfflineCard({ cardId }: { cardId: string }) {
 
   return (
     <div className="offline-card-action">
-      <Button className="app-control" label="오프라인에 저장" clickAction={saveCard} />
+      {alreadyCached && status === "idle" && <Badge variant="success" label="오프라인 저장됨" />}
+      <Button className="app-control" variant="secondary" size="sm" label="오프라인에 저장" clickAction={saveCard} />
       <span role="status">
         {status === "saved" && "저장했어요. 연결이 끊겨도 오프라인 홈에서 열 수 있어요."}
         {status === "error" && "저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요."}

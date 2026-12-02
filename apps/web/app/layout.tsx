@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import "./globals.css";
 import { Suspense } from "react";
+import Providers from "@/components/Providers";
 import AppNavigation from "@/components/AppNavigation";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
 
@@ -14,8 +16,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#191d23" },
-    { media: "(prefers-color-scheme: light)", color: "#f5f6f8" },
+    { media: "(prefers-color-scheme: dark)", color: "#111112" },
+    { media: "(prefers-color-scheme: light)", color: "#f1f4f7" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -33,10 +35,12 @@ export default function RootLayout({
         <link rel="manifest" href="/manifest.webmanifest" />
       </head>
       <body>
-        <a className="skip-to-content" href="#main-content">본문으로 바로가기</a>
-        <main id="main-content" className="app" tabIndex={-1}>{children}</main>
-        <Suspense fallback={null}><AppNavigation /></Suspense>
-        <ServiceWorkerRegister />
+        <Providers>
+          <a className="skip-to-content" href="#main-content">본문으로 바로가기</a>
+          <main id="main-content" className="app" tabIndex={-1}>{children}</main>
+          <Suspense fallback={null}><AppNavigation /></Suspense>
+          <ServiceWorkerRegister />
+        </Providers>
       </body>
     </html>
   );

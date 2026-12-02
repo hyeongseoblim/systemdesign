@@ -1,18 +1,23 @@
 "use client";
 
-import { AreaIcon, ModeIcon } from "@/lib/design";
-
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Badge } from "@astryxdesign/core/Badge";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { useSearchParams } from "next/navigation";
-import { CardSummary, FeedResponse, TopicArea, LearningMode, DifficultyLevel, getFeed,
-  AREA_LABELS, MODE_LABELS, MODE_GUIDES, DIFFICULTY_LABELS, stripMd } from "@/lib/api";
-import { matchesSearch, matchesStudy, needsReview, readStudy, shuffleRank, STUDY_LABELS,
-  StudyFilter, StudyRecord } from "@/lib/study";
+import {
+  CardSummary, FeedResponse, TopicArea, LearningMode, DifficultyLevel, getFeed,
+  AREA_LABELS, MODE_LABELS, MODE_GUIDES, DIFFICULTY_LABELS, stripMd,
+} from "@/lib/api";
+import {
+  matchesSearch, matchesStudy, needsReview, readStudy, shuffleRank, STUDY_LABELS,
+  StudyFilter, StudyRecord,
+} from "@/lib/study";
 import DifficultyDots from "@/components/DifficultyDots";
 import HomeDashboard from "@/components/HomeDashboard";
+import { AreaBadge, ModeBadge, StudyStateBadge } from "@/components/StudyBadges";
 
 export default function CardFeed({ initial, area, mode, difficulty, view = "explore" }: {
   view?: "home" | "explore" | "review";
@@ -118,10 +123,12 @@ export default function CardFeed({ initial, area, mode, difficulty, view = "expl
     const cards = items.filter((card) => matchesSearch(card, query) && matchesStudy(records[card.id] ?? {}, filter));
     return seed === null ? cards : [...cards].sort((a, b) => shuffleRank(a.id, seed) - shuffleRank(b.id, seed) || a.id.localeCompare(b.id));
   }, [items, query, records, filter, seed]);
+
   const completeCount = items.filter((card) => records[card.id]?.done).length;
   const reviewCount = items.filter((card) => needsReview(records[card.id] ?? {})).length;
   const reading = items.filter((card) => records[card.id]?.read && !records[card.id]?.done)
     .sort((a, b) => (records[b.id]?.read ?? "").localeCompare(records[a.id]?.read ?? ""))[0];
+
   const params = new URLSearchParams();
   if (view !== "home") params.set("view", view);
   if (area) params.set("area", area);
@@ -132,82 +139,222 @@ export default function CardFeed({ initial, area, mode, difficulty, view = "expl
   if (seed !== null) params.set("random", String(seed));
   if (visible > 20) params.set("shown", String(visible));
   const listHref = params.size ? `/?${params}` : "/";
+
   function cardHref(id: string) { return `/cards/${id}?returnTo=${encodeURIComponent(listHref)}`; }
   function rememberPosition() {
     try { sessionStorage.setItem(`jobStudy::feed-position::${window.location.search}`, String(window.scrollY)); } catch { /* 선택적 복원 */ }
   }
 
+  const hasActiveFilter = Boolean(area || mode || difficulty || query || (view !== "review" && filter !== "all"));
+
   return (
     <>
-      {view === "home" && <HomeDashboard cards={items} records={records} ready={ready} loading={loading} error={error} cardHref={cardHref} rememberPosition={rememberPosition} />}
-      {view === "review" && <section className="screen-intro"><span className="eyebrow">내 것으로 만드는 시간</span><h2>한 번 더, 확실하게</h2><p>다시 공부하고 싶거나 힌트가 필요했던 카드를 모았어요.</p></section>}
-      {view !== "home" && <section className="study-search" aria-label="카드 검색과 학습 상태">
-        <label htmlFor="card-search">{view === "review" ? "복습 카드 검색" : "무엇을 공부할까요?"}</label>
-        <input id="card-search" type="search" placeholder="제목·태그·요약 검색 (예: 인덱스, Kafka)"
-          value={query} onChange={(e) => updateOptions({ query: e.target.value })} disabled={!ready} />
-        {view === "explore" && <div className="study-filter-chips" role="group" aria-label="학습 상태">
-          {(Object.keys(STUDY_LABELS) as StudyFilter[]).map((state) => (
-            <button key={state} className={`chip ${filter === state ? "on" : ""}`} aria-pressed={filter === state}
-              onClick={() => updateOptions({ filter: state })} disabled={!ready}>{STUDY_LABELS[state]}</button>
-          ))}
-        </div>}
-        <p className="hint">학습 기록은 이 브라우저에 저장됩니다. 복습 필요에는 ‘힌트 필요’도 포함됩니다.</p>
-      </section>}
+      {view === "home" && (
+        <HomeDashboard
+          cards={items}
+          records={records}
+          ready={ready}
+          loading={loading}
+          error={error}
+          cardHref={cardHref}
+          rememberPosition={rememberPosition}
+        />
+      )}
+
+      {view === "review" && (
+        <section className="screen-intro">
+          <span className="eyebrow">내 것으로 만드는 시간</span>
+          <h2>한 번 더, 확실하게</h2>
+          <p>다시 공부하고 싶거나 힌트가 필요했던 카드를 모았어요.</p>
+        </section>
+      )}
+
+      {view !== "home" && (
+        <section className="study-search" aria-label="카드 검색과 학습 상태">
+          <label htmlFor="card-search">{view === "review" ? "복습 카드 검색" : "무엇을 공부할까요?"}</label>
+          <input
+            id="card-search"
+            type="search"
+            placeholder="제목·태그·요약 검색 (예: 인덱스, Kafka)"
+            value={query}
+            onChange={(e) => updateOptions({ query: e.target.value })}
+            disabled={!ready}
+          />
+          {view === "explore" && (
+            <div className="study-filter-chips" role="group" aria-label="학습 상태">
+              {(Object.keys(STUDY_LABELS) as StudyFilter[]).map((state) => (
+                <ToggleButton
+                  key={state}
+                  className="app-control"
+                  label={STUDY_LABELS[state]}
+                  isPressed={filter === state}
+                  isDisabled={!ready}
+                  onPressedChange={() => updateOptions({ filter: state })}
+                />
+              ))}
+            </div>
+          )}
+          <p className="hint">학습 기록은 이 브라우저에 저장됩니다. 복습 필요에는 ‘힌트 필요’도 포함됩니다.</p>
+        </section>
+      )}
+
       {view === "explore" && ready && (reading || reviewCount > 0) && (
         <div className="study-shortcuts">
-          {reading && <Link href={cardHref(reading.id)} onClick={rememberPosition}>이어서 공부하기 → <strong>{reading.title}</strong></Link>}
-          {reviewCount > 0 && <button onClick={() => updateOptions({ filter: "review", query: "" })}>복습할 카드 <strong>{reviewCount}개</strong></button>}
-        </div>
-      )}
-      {view !== "home" && <><div className="feed-toolbar">
-        <div className="feed-context">
-          <span>학습 카드 · {seed === null ? "최신순" : "랜덤 순서"}</span>
-          <strong>{area ? AREA_LABELS[area] : "전체 카테고리"} · {mode ? MODE_LABELS[mode] : "모든 모드"} · {difficulty ? DIFFICULTY_LABELS[difficulty] : "모든 난이도"}</strong>
-        </div>
-        <div className="feed-tools">
-          <button className="chip" onClick={() => updateOptions({ seed: seed === null ? Math.floor(Math.random() * 2147483646) + 1 : null })} disabled={!ready}>
-            {seed === null ? "랜덤으로 골라보기" : "최신순으로 보기"}
-          </button>
-          {(area || mode || difficulty || query || filter !== "all") && <Link href={view === "review" ? "/?view=review" : "/?view=explore"} className="reset-filter">전체 초기화</Link>}
-        </div>
-      </div>
-      <div className="study-overview" aria-live="polite">
-        <span>{loading || error ? `불러온 ${items.length}개 중` : `현재 카테고리·모드·난이도 ${items.length}개 중`} 검색 결과 <strong>{ready ? filtered.length : "…"}개</strong></span>
-        <span>완료 <strong>{ready ? completeCount : "…"}개</strong></span>
-      </div>
-      </>}
-      {loading && view !== "home" && <p className="catalog-status" role="status">전체 목록을 확인하고 있어요. 검색 결과가 더 추가될 수 있습니다.</p>}
-      {error && <div className="catalog-status" role="alert">일부 카드를 불러오지 못했어요. 현재 결과는 전체가 아닙니다. <button className="chip" onClick={() => setRetry((v) => v + 1)}>다시 시도</button></div>}
-      {view !== "home" && ready && filtered.length === 0 && !loading && (
-        <div className="empty"><strong>{error ? "불러온 카드 중에는 일치하는 카드가 없어요." : (view === "review" ? "지금은 복습할 카드가 없어요." : "조건에 맞는 학습 카드가 없어요.")}</strong>
-          <p>{view === "review" ? "학습 후 이해도를 기록하면 여기에 모아드려요." : "검색어나 학습 상태를 바꿔 보세요."}</p><button className="chip" onClick={() => updateOptions({ query: "", filter: view === "review" ? "review" : "all" })}>검색·학습 상태 초기화</button></div>
-      )}
-      {view === "review" && !ready && <p className="catalog-status" role="status">복습 기록을 확인하고 있어요.</p>}
-      {view !== "home" && <div className="feed" aria-busy={loading || !ready}>
-        {(ready ? filtered : view === "review" ? [] : items).slice(0, visible).map((c) => {
-          const record = records[c.id] ?? {};
-          const isRead = !!record.read;
-          const isDone = !!record.done;
-          const review = needsReview(record);
-          const studyState = isDone ? "complete" : isRead ? "reading" : "new";
-          return (
-            <Link key={c.id} href={cardHref(c.id)} onClick={rememberPosition} className={`card a-${c.area} state-${studyState}`}>
-              <div className="meta">
-                <span className="badge"><AreaIcon area={c.area} size={13} />{AREA_LABELS[c.area]}</span>
-                <span className="badge mode"><ModeIcon mode={c.mode} size={12} />{MODE_LABELS[c.mode]}</span>
-                <Badge variant={review ? "warning" : isDone ? "success" : "neutral"} label={review ? "복습 필요" : isDone ? "완료" : isRead ? "학습 중" : "새 학습"} />
-                <DifficultyDots level={c.difficulty} />
-              </div>
-              <h2>{c.title}</h2>
-              {c.summary && stripMd(c.summary) !== c.title && <p className="summary">{stripMd(c.summary)}</p>}
-              <p className="learning-cue"><span>학습 초점</span>{MODE_GUIDES[c.mode]}</p>
-              {c.tags.length > 0 && <div className="tags">{c.tags.slice(0, 4).map((tag) => <span key={tag} className="tag">#{tag}</span>)}</div>}
-              <div className="card-cta" aria-hidden="true"><span>{review || isDone ? "다시 복습하기" : isRead ? "이어서 학습하기" : "학습 시작하기"}</span><b>→</b></div>
+          {reading && (
+            <Link className="study-shortcut-item" href={cardHref(reading.id)} onClick={rememberPosition}>
+              <span>이어서 공부하기 →</span>
+              <strong>{reading.title}</strong>
             </Link>
-          );
-        })}
-      </div>}
-      {view !== "home" && filtered.length > visible && <Button className="app-control" width="100%" label={`20개 더 보기 · ${Math.min(visible, filtered.length)}/${filtered.length}개 표시`} onClick={() => updateOptions({ visible: visible + 20 })} />}
+          )}
+          {reviewCount > 0 && (
+            <button
+              type="button"
+              className="study-shortcut-item"
+              onClick={() => updateOptions({ filter: "review", query: "" })}
+            >
+              <span>복습할 카드 모아보기</span>
+              <strong>{reviewCount}개</strong>
+            </button>
+          )}
+        </div>
+      )}
+
+      {view !== "home" && (
+        <>
+          <div className="feed-toolbar">
+            <div className="feed-context">
+              <span>학습 카드 · {seed === null ? "최신순" : "랜덤 순서"}</span>
+              <strong>
+                {area ? AREA_LABELS[area] : "전체 카테고리"} · {mode ? MODE_LABELS[mode] : "모든 모드"} · {difficulty ? DIFFICULTY_LABELS[difficulty] : "모든 난이도"}
+              </strong>
+            </div>
+            <div className="feed-tools">
+              <Button
+                className="app-control"
+                variant="secondary"
+                label={seed === null ? "랜덤으로 골라보기" : "최신순으로 보기"}
+                isDisabled={!ready}
+                onClick={() => updateOptions({ seed: seed === null ? Math.floor(Math.random() * 2147483646) + 1 : null })}
+              />
+              {hasActiveFilter && (
+                <Button
+                  as={Link}
+                  href={view === "review" ? "/?view=review" : "/?view=explore"}
+                  className="app-control"
+                  variant="ghost"
+                  label="전체 초기화"
+                />
+              )}
+            </div>
+          </div>
+          <div className="study-overview" aria-live="polite">
+            <span>
+              {loading || error ? `불러온 ${items.length}개 중` : `현재 조건 ${items.length}개 중`} 검색 결과 <strong>{ready ? filtered.length : "…"}개</strong>
+            </span>
+            <span>완료 <strong>{ready ? completeCount : "…"}개</strong></span>
+          </div>
+        </>
+      )}
+
+      {loading && view !== "home" && (
+        <p className="catalog-status catalog-status-note" role="status">
+          전체 목록을 확인하고 있어요. 검색 결과가 더 추가될 수 있습니다.
+        </p>
+      )}
+
+      {error && (
+        <div className="catalog-status" role="alert">
+          <Banner
+            status="error"
+            title="일부 카드를 불러오지 못했어요."
+            description="현재 결과는 전체가 아닙니다."
+            endContent={
+              <Button
+                className="app-control"
+                variant="secondary"
+                label="다시 시도"
+                onClick={() => setRetry((v) => v + 1)}
+              />
+            }
+          />
+        </div>
+      )}
+
+      {view !== "home" && ready && filtered.length === 0 && !loading && (
+        <div className="empty-card">
+          <EmptyState
+            title={error ? "불러온 카드 중에는 일치하는 카드가 없어요." : (view === "review" ? "지금은 복습할 카드가 없어요." : "조건에 맞는 학습 카드가 없어요.")}
+            description={view === "review" ? "학습 후 이해도를 기록하면 여기에 모아드려요." : "검색어나 학습 상태를 바꿔 보세요."}
+            actions={
+              (query || (view !== "review" && filter !== "all")) ? (
+                <Button
+                  className="app-control"
+                  variant="secondary"
+                  label="검색·학습 상태 초기화"
+                  onClick={() => updateOptions({ query: "", filter: view === "review" ? "review" : "all" })}
+                />
+              ) : (
+                <Button as={Link} href="/?view=explore" className="app-control" variant="primary" label="학습 카드 둘러보기" />
+              )
+            }
+          />
+        </div>
+      )}
+
+      {view === "review" && !ready && (
+        <p className="catalog-status catalog-status-note" role="status">복습 기록을 확인하고 있어요.</p>
+      )}
+
+      {view !== "home" && (
+        <div className="feed" aria-busy={loading || !ready}>
+          {(ready ? filtered : view === "review" ? [] : items).slice(0, visible).map((c) => {
+            const record = records[c.id] ?? {};
+            const isRead = !!record.read;
+            const isDone = !!record.done;
+            const review = needsReview(record);
+            const studyState = isDone ? "complete" : isRead ? "reading" : "new";
+            return (
+              <Link
+                key={c.id}
+                href={cardHref(c.id)}
+                onClick={rememberPosition}
+                className={`card a-${c.area} state-${studyState}`}
+              >
+                <div className="meta">
+                  <AreaBadge area={c.area} />
+                  <ModeBadge mode={c.mode} />
+                  <StudyStateBadge review={review} done={isDone} read={isRead} />
+                  <DifficultyDots level={c.difficulty} />
+                </div>
+                <h2>{c.title}</h2>
+                {c.summary && stripMd(c.summary) !== c.title && <p className="summary">{stripMd(c.summary)}</p>}
+                <p className="learning-cue"><span>학습 초점</span>{MODE_GUIDES[c.mode]}</p>
+                {c.tags.length > 0 && (
+                  <div className="tags">
+                    {c.tags.slice(0, 4).map((tag) => <span key={tag} className="tag">#{tag}</span>)}
+                  </div>
+                )}
+                <div className="card-cta" aria-hidden="true">
+                  <span>{review || isDone ? "다시 복습하기" : isRead ? "이어서 학습하기" : "학습 시작하기"}</span>
+                  <b>→</b>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
+      {view !== "home" && filtered.length > visible && (
+        <div className="feed-loadmore">
+          <Button
+            className="app-control"
+            variant="secondary"
+            width="100%"
+            label={`20개 더 보기 · ${Math.min(visible, filtered.length)}/${filtered.length}개 표시`}
+            onClick={() => updateOptions({ visible: visible + 20 })}
+          />
+        </div>
+      )}
     </>
   );
 }

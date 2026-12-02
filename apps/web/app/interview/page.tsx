@@ -20,21 +20,17 @@ export default async function InterviewHome({
 
   return (
     <>
-      <header className="topbar">
+      <header className="topbar home-topbar">
         <div className="brand">
-          <h1>면접 시뮬레이션</h1>
-          <p>ChatGPT 웹으로 무료 연습</p>
+          <Link href="/" className="brand-home" aria-label="STUDY WITH JOB 홈">
+            <span className="brand-mark" aria-hidden="true">S</span>
+            <span className="brand-copy">
+              <h1>면접 시뮬레이션</h1>
+              <p>ChatGPT 웹으로 무료 연습</p>
+            </span>
+          </Link>
         </div>
       </header>
-
-      <Link href="/" className="back">
-        ← 카드 피드로
-      </Link>
-
-      <div className="cost-note">
-        <strong>별도 API 키나 결제가 필요하지 않습니다.</strong>
-        <p>면접 대화와 기록은 사용자의 ChatGPT 계정에서 관리됩니다.</p>
-      </div>
 
       <InterviewStarter
         initialArea={initialArea}

@@ -1,8 +1,11 @@
 "use client";
 
-import { Button } from "@astryxdesign/core/Button";
-
 import { useState } from "react";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { AREA_LABELS, TopicArea } from "@/lib/api";
 import { buildChatGptInterviewPrompt } from "@/lib/chatgptInterview";
 
@@ -99,97 +102,103 @@ export default function InterviewStarter({
   }
 
   return (
-    <section className={`starter a-${area}`}>
-      <label className="field-label">영역</label>
-      <div className="chips">
-        {AREAS.map((a) => (
-          <button
-            key={a}
-            type="button"
-            className={`chip a-${a} ${area === a ? "on" : ""}`}
-            onClick={() => { setArea(a); setPrompt(""); setCopied(false); }}
-          >
-            {AREA_LABELS[a]}
-          </button>
-        ))}
-      </div>
-
-      <label className="field-label" htmlFor="topic">
-        주제
-      </label>
-      <textarea
-        id="topic"
-        className="topic-input"
-        rows={2}
-        placeholder="예: 쿠팡 로켓배송 라스트마일 배차 시스템 설계"
-        value={topic}
-        onChange={(e) => { setTopic(e.target.value); setPrompt(""); setCopied(false); }}
+    <div className={`a-${area}`}>
+      <Banner
+        className="interview-banner"
+        status="info"
+        title="별도 API 키나 결제가 필요하지 않습니다."
+        description="면접 대화와 기록은 사용자의 ChatGPT 계정에서 관리됩니다."
       />
-      <div className="chips suggestions">
-        {SUGGESTIONS[area].map((s) => (
-          <button
-            key={s}
-            type="button"
-            className="chip ghost"
-            onClick={() => { setTopic(s); setPrompt(""); setCopied(false); }}
-          >
-            {s}
-          </button>
-        ))}
-      </div>
 
-      <label className="field-label">난이도</label>
-      <div className="chips">
-        {DIFFICULTIES.map((d) => (
-          <button
-            key={d.level}
-            type="button"
-            className={`chip ${difficulty === d.level ? "on" : ""}`}
-            onClick={() => { setDifficulty(d.level); setPrompt(""); setCopied(false); }}
-          >
-            {d.level} · {d.label}
-          </button>
-        ))}
-      </div>
-
-      {error && <p className="form-error">{error}</p>}
-
-      <Button
-        className="app-control interview-prepare"
-        label="무료 면접 프롬프트 만들기"
-        variant="primary"
-        width="100%"
-        onClick={prepare}
-        isDisabled={!topic.trim()}
-      />
-      <p className="hint">
-        API를 호출하지 않습니다. 프롬프트를 개인 ChatGPT 대화에 붙여넣어 진행합니다.
-      </p>
-
-      {prompt && (
-        <div className="handoff">
-          <div className="handoff-head">
-            <strong>면접 프롬프트가 준비됐습니다</strong>
-            <span>API 비용 0원</span>
-          </div>
-          <textarea
-            className="prompt-preview"
-            value={prompt}
-            readOnly
-            rows={10}
-            aria-label="ChatGPT 면접 프롬프트"
-          />
-          <ol className="handoff-steps">
-            <li>프롬프트를 복사합니다.</li>
-            <li>ChatGPT를 열어 새 대화에 붙여넣습니다.</li>
-            <li>면접이 끝나면 “면접 종료”라고 입력해 피드백을 받습니다.</li>
-          </ol>
-          <div className="handoff-actions">
-            <Button className="app-control" label={copied ? "✓ 복사됨" : "프롬프트 복사"} onClick={copyPrompt} />
-            <Button className="app-control" label="ChatGPT 웹 열기 ↗" variant="primary" onClick={openChatGpt} />
-          </div>
+      <Card className="starter-card">
+        <label className="field-label">영역</label>
+        <div className="chips" role="group" aria-label="면접 영역">
+          {AREAS.map((a) => (
+            <ToggleButton
+              key={a}
+              className="app-control"
+              label={AREA_LABELS[a]}
+              isPressed={area === a}
+              onPressedChange={() => { setArea(a); setPrompt(""); setCopied(false); }}
+            />
+          ))}
         </div>
-      )}
-    </section>
+
+        <label className="field-label" htmlFor="topic">
+          주제
+        </label>
+        <textarea
+          id="topic"
+          className="topic-input"
+          rows={2}
+          placeholder="예: 쿠팡 로켓배송 라스트마일 배차 시스템 설계"
+          value={topic}
+          onChange={(e) => { setTopic(e.target.value); setPrompt(""); setCopied(false); }}
+        />
+        <div className="chips suggestions" aria-label="추천 주제">
+          {SUGGESTIONS[area].map((s) => (
+            <Button
+              key={s}
+              variant="ghost"
+              size="sm"
+              label={s}
+              onClick={() => { setTopic(s); setPrompt(""); setCopied(false); }}
+            />
+          ))}
+        </div>
+
+        <label className="field-label">난이도</label>
+        <div className="chips" role="group" aria-label="면접 난이도">
+          {DIFFICULTIES.map((d) => (
+            <ToggleButton
+              key={d.level}
+              className="app-control"
+              label={`${d.level} · ${d.label}`}
+              isPressed={difficulty === d.level}
+              onPressedChange={() => { setDifficulty(d.level); setPrompt(""); setCopied(false); }}
+            />
+          ))}
+        </div>
+
+        {error && <p className="form-error">{error}</p>}
+
+        <Button
+          className="app-control interview-prepare"
+          label="무료 면접 프롬프트 만들기"
+          variant="primary"
+          width="100%"
+          onClick={prepare}
+          isDisabled={!topic.trim()}
+        />
+        <p className="hint">
+          API를 호출하지 않습니다. 프롬프트를 개인 ChatGPT 대화에 붙여넣어 진행합니다.
+        </p>
+
+        {prompt && (
+          <div className="handoff">
+            <div className="handoff-head">
+              <strong>면접 프롬프트가 준비됐습니다</strong>
+              <Badge variant="success" label="API 비용 0원" />
+            </div>
+            <textarea
+              className="prompt-preview"
+              value={prompt}
+              readOnly
+              rows={10}
+              aria-label="ChatGPT 면접 프롬프트"
+            />
+            <ol className="handoff-steps">
+              <li>프롬프트를 복사합니다.</li>
+              <li>ChatGPT를 열어 새 대화에 붙여넣습니다.</li>
+              <li>면접이 끝나면 “면접 종료”라고 입력해 피드백을 받습니다.</li>
+            </ol>
+            <div className="handoff-actions">
+              <Button className="app-control" variant="secondary" label={copied ? "✓ 복사됨" : "프롬프트 복사"} onClick={copyPrompt} />
+              <Button className="app-control" label="ChatGPT 웹 열기 ↗" variant="primary" onClick={openChatGpt} />
+            </div>
+          </div>
+        )}
+      </Card>
+    </div>
   );
 }

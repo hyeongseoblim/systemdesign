@@ -73,100 +73,93 @@ export default async function Home({
               <p>커리어를 만드는 기술 학습</p>
             </span>
           </Link>
-          <Link href="/interview" className="brand-action">
-            <span aria-hidden="true">●</span>
-            면접 연습
-          </Link>
         </div>
-        {activeView === "explore" && <FilterSheet>
-        <div className="filter-panel" aria-label="학습 카드 필터">
-          <div className="filter-group">
-            <div className="filter-heading">
-              <span>카테고리</span>
+        {activeView === "explore" && (
+          <FilterSheet>
+            <div className="filter-panel" aria-label="학습 카드 필터">
+              <div className="filter-group">
+                <div className="filter-heading">카테고리</div>
+                <nav className="tabs" aria-label="카테고리 필터">
+                  <FeedFilterLink
+                    className={`tab t-all ${!activeArea ? "active" : ""}`}
+                    href={feedHref(undefined, activeMode, activeDifficulty)}
+                    aria-current={!activeArea ? "page" : undefined}
+                  >
+                    전체
+                  </FeedFilterLink>
+                  {AREAS.map((a) => (
+                    <FeedFilterLink
+                      key={a}
+                      className={`tab a-${a} ${activeArea === a ? "active" : ""}`}
+                      href={feedHref(a, activeMode, activeDifficulty)}
+                      aria-current={activeArea === a ? "page" : undefined}
+                    >
+                      {AREA_LABELS[a]}
+                    </FeedFilterLink>
+                  ))}
+                </nav>
+              </div>
+              <div className="filter-group mode-filter">
+                <div className="filter-heading">학습 모드</div>
+                <nav className="tabs sub" aria-label="학습 모드 필터">
+                  <FeedFilterLink
+                    className={`tab ${!activeMode ? "active" : ""}`}
+                    href={feedHref(activeArea, undefined, activeDifficulty)}
+                    aria-current={!activeMode ? "page" : undefined}
+                  >
+                    모든 모드
+                  </FeedFilterLink>
+                  {MODES.map((m) => (
+                    <FeedFilterLink
+                      key={m}
+                      className={`tab ${activeMode === m ? "active" : ""}`}
+                      href={feedHref(activeArea, m, activeDifficulty)}
+                      aria-current={activeMode === m ? "page" : undefined}
+                    >
+                      {MODE_LABELS[m]}
+                    </FeedFilterLink>
+                  ))}
+                </nav>
+              </div>
+              <div className="filter-group difficulty-filter">
+                <div className="filter-heading">난이도</div>
+                <nav className="tabs sub" aria-label="난이도 필터">
+                  <FeedFilterLink
+                    className={`tab ${!activeDifficulty ? "active" : ""}`}
+                    href={feedHref(activeArea, activeMode, undefined)}
+                    aria-current={!activeDifficulty ? "page" : undefined}
+                  >
+                    전체 난이도
+                  </FeedFilterLink>
+                  {DIFFICULTIES.map((level) => (
+                    <FeedFilterLink
+                      key={level}
+                      className={`tab ${activeDifficulty === level ? "active" : ""}`}
+                      href={feedHref(activeArea, activeMode, level)}
+                      aria-current={activeDifficulty === level ? "page" : undefined}
+                    >
+                      {DIFFICULTY_LABELS[level]}
+                    </FeedFilterLink>
+                  ))}
+                </nav>
+              </div>
             </div>
-            <nav className="tabs" aria-label="카테고리 필터">
-              <FeedFilterLink
-                className={`tab t-all ${!activeArea ? "active" : ""}`}
-                href={feedHref(undefined, activeMode, activeDifficulty)}
-                aria-current={!activeArea ? "page" : undefined}
-              >
-                전체
-              </FeedFilterLink>
-              {AREAS.map((a) => (
-                <FeedFilterLink
-                  key={a}
-                  className={`tab a-${a} ${activeArea === a ? "active" : ""}`}
-                  href={feedHref(a, activeMode, activeDifficulty)}
-                  aria-current={activeArea === a ? "page" : undefined}
-                >
-                  {AREA_LABELS[a]}
-                </FeedFilterLink>
-              ))}
-            </nav>
-          </div>
-          <div className="filter-group mode-filter">
-            <div className="filter-heading">
-              <span>학습 모드</span>
-            </div>
-            <nav className="tabs sub" aria-label="학습 모드 필터">
-              <FeedFilterLink
-                className={`tab ${!activeMode ? "active" : ""}`}
-                href={feedHref(activeArea, undefined, activeDifficulty)}
-                aria-current={!activeMode ? "page" : undefined}
-              >
-                모든 모드
-              </FeedFilterLink>
-              {MODES.map((m) => (
-                <FeedFilterLink
-                  key={m}
-                  className={`tab ${activeMode === m ? "active" : ""}`}
-                  href={feedHref(activeArea, m, activeDifficulty)}
-                  aria-current={activeMode === m ? "page" : undefined}
-                >
-                  {MODE_LABELS[m]}
-                </FeedFilterLink>
-              ))}
-            </nav>
-          </div>
-          <div className="filter-group difficulty-filter">
-            <div className="filter-heading">
-              <span>난이도</span>
-            </div>
-            <nav className="tabs sub" aria-label="난이도 필터">
-              <FeedFilterLink
-                className={`tab ${!activeDifficulty ? "active" : ""}`}
-                href={feedHref(activeArea, activeMode, undefined)}
-                aria-current={!activeDifficulty ? "page" : undefined}
-              >
-                전체 난이도
-              </FeedFilterLink>
-              {DIFFICULTIES.map((level) => (
-                <FeedFilterLink
-                  key={level}
-                  className={`tab ${activeDifficulty === level ? "active" : ""}`}
-                  href={feedHref(activeArea, activeMode, level)}
-                  aria-current={activeDifficulty === level ? "page" : undefined}
-                >
-                  {DIFFICULTY_LABELS[level]}
-                </FeedFilterLink>
-              ))}
-            </nav>
-          </div>
-        </div>
-        <ActiveTabScroller
-          filterKey={`${activeArea ?? "ALL"}:${activeMode ?? "ALL"}:${activeDifficulty ?? "ALL"}`}
-        />
-        </FilterSheet>}
+            <ActiveTabScroller
+              filterKey={`${activeArea ?? "ALL"}:${activeMode ?? "ALL"}:${activeDifficulty ?? "ALL"}`}
+            />
+          </FilterSheet>
+        )}
       </header>
 
       {error ? (
-        <p className="empty">
-          <span className="glyph">📡</span>
-          카드를 불러오지 못했어요.
-          <br />
-          잠시 후 다시 시도해 주세요.
-          <a className="loadmore" href={activeView === "explore" ? feedHref(activeArea, activeMode, activeDifficulty) : activeView === "review" ? "/?view=review" : "/"}>다시 시도</a>
-        </p>
+        <div className="empty-card">
+          <p>카드를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p>
+          <p className="feed-loadmore">
+            <a className="tab active t-all" href={activeView === "explore" ? feedHref(activeArea, activeMode, activeDifficulty) : activeView === "review" ? "/?view=review" : "/"}>
+              다시 시도
+            </a>
+          </p>
+        </div>
       ) : (
         <CardFeed
           key={`${activeView}:${activeArea ?? "ALL"}:${activeMode ?? "ALL"}:${activeDifficulty ?? "ALL"}`}

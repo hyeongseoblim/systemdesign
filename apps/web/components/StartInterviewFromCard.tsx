@@ -1,4 +1,8 @@
+"use client";
+
 import Link from "next/link";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
 import { TopicArea } from "@/lib/api";
 
 /**
@@ -27,16 +31,23 @@ export default function StartInterviewFromCard({
 
   return (
     <section className="card-interview">
-      <div className="card-interview-copy">
-        <span>OPTIONAL · STEP {step}</span>
-        <div>
-          <h2>말로 설명하며 실전 점검</h2>
-          <p>읽은 직후 카드를 덮고 답하면 기억에 더 오래 남습니다.</p>
+      <Card className="card-interview-card">
+        <div className="card-interview-copy">
+          <span>OPTIONAL · STEP {step}</span>
+          <div>
+            <h2>말로 설명하며 실전 점검</h2>
+            <p>읽은 직후 카드를 덮고 답하면 기억에 더 오래 남습니다.</p>
+          </div>
         </div>
-      </div>
-      <Link className="ghost-btn wide" href={`/interview?${query.toString()}`}>
-        이 주제로 무료 면접 연습 ↗
-      </Link>
+        <Button
+          as={Link}
+          href={`/interview?${query.toString()}`}
+          variant="secondary"
+          width="100%"
+          className="app-control"
+          label="이 주제로 무료 면접 연습 ↗"
+        />
+      </Card>
     </section>
   );
 }

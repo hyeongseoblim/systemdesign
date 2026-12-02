@@ -1,5 +1,8 @@
 "use client";
+
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
 import { readStorage, writeStorage } from "@/lib/study";
 import { parseReadingPosition, readingOffset, readingPositionKey, type ReadingPosition } from "@/lib/reading";
 
@@ -12,20 +15,24 @@ function sectionRange(el: HTMLElement) {
   const next = sections[sections.indexOf(el) + 1];
   return Math.max(0, (next ? next.getBoundingClientRect().top + window.scrollY : document.documentElement.scrollHeight) - (el.getBoundingClientRect().top + window.scrollY));
 }
+
 export default function ReadingProgress({ cardId }: { cardId: string }) {
   const resumeFrames = useRef<number[]>([]);
   const barRef = useRef<HTMLDivElement>(null);
   const [resume, setResume] = useState<{ position: ReadingPosition; title: string } | null>(null);
   const legacyKey = `jobStudy::position::${cardId}`;
   const key = readingPositionKey(cardId);
+
   useEffect(() => {
     const saved = parseReadingPosition(readStorage(key));
     const sectionId = saved?.sectionId ?? readStorage(legacyKey);
     const target = sectionId ? document.getElementById(sectionId) : null;
-    if (target && sectionId) setResume({
-      position: saved ?? { sectionId, offset: 0, fraction: 0, viewportWidth: window.innerWidth },
-      title: sectionId === "reading" ? "본문" : sectionId === "questions" || sectionId === "deep-questions" ? "질문 답하기" : sectionId === "complete" ? "학습 마무리" : (target.textContent ?? "본문").slice(0, 65),
-    });
+    if (target && sectionId) {
+      setResume({
+        position: saved ?? { sectionId, offset: 0, fraction: 0, viewportWidth: window.innerWidth },
+        title: sectionId === "reading" ? "본문" : sectionId === "questions" || sectionId === "deep-questions" ? "질문 답하기" : sectionId === "complete" ? "학습 마무리" : (target.textContent ?? "본문").slice(0, 65),
+      });
+    }
     let raf = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     function save() {
@@ -60,6 +67,7 @@ export default function ReadingProgress({ cardId }: { cardId: string }) {
       document.removeEventListener("visibilitychange", onVisibility); document.removeEventListener("click", onClick, true);
     };
   }, [cardId, key, legacyKey]);
+
   const continueReading = useCallback(() => {
     if (!resume) return;
     const target = document.getElementById(resume.position.sectionId);
@@ -69,15 +77,33 @@ export default function ReadingProgress({ cardId }: { cardId: string }) {
     const position = resume.position;
     setResume(null);
     resumeFrames.current.forEach(cancelAnimationFrame);
-    resumeFrames.current = [requestAnimationFrame(() => { resumeFrames.current.push(requestAnimationFrame(() => {
-      if (!target.isConnected) return;
-      window.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top + window.scrollY + readingOffset(position, sectionRange(target), document.documentElement.clientWidth) - OFFSET), behavior: "instant" });
-      target.tabIndex = -1; target.focus({ preventScroll: true });
-    })); })];
+    resumeFrames.current = [requestAnimationFrame(() => {
+      resumeFrames.current.push(requestAnimationFrame(() => {
+        if (!target.isConnected) return;
+        window.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top + window.scrollY + readingOffset(position, sectionRange(target), document.documentElement.clientWidth) - OFFSET), behavior: "instant" });
+        target.tabIndex = -1; target.focus({ preventScroll: true });
+      }));
+    })];
   }, [resume]);
+
   useEffect(() => { if (resume && window.location.hash === "#resume") continueReading(); }, [resume, continueReading]);
-  return <>
-    <div className="progressbar" role="progressbar" aria-label="이 페이지 읽기 진행" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} ref={barRef}><span /></div>
-    {resume && <aside className="reading-resume"><div><span>지난번 읽던 곳</span><p>{resume.title}</p></div><button type="button" onClick={continueReading}>이어서 읽기 ↓</button></aside>}
-  </>;
+
+  return (
+    <>
+      <div className="progressbar" role="progressbar" aria-label="이 페이지 읽기 진행" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} ref={barRef}>
+        <span />
+      </div>
+      {resume && (
+        <aside aria-label="지난번 읽던 곳">
+          <Card className="reading-resume">
+            <div>
+              <span>지난번 읽던 곳</span>
+              <p>{resume.title}</p>
+            </div>
+            <Button className="app-control" variant="secondary" label="이어서 읽기 ↓" onClick={continueReading} />
+          </Card>
+        </aside>
+      )}
+    </>
+  );
 }
