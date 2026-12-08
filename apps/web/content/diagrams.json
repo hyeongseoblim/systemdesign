@@ -4523,5 +4523,56 @@
         "height": 411
       }
     ]
+  },
+  "flowchart TD\n    A[요구사항과 입력 범위 확인] --> B[작은 예시와 반례 손풀이]\n    B --> C[먼저 동작하는 단순 풀이]\n    C --> D[중복 계산·탐색 범위 찾기]\n    D --> E[불변식과 복잡도 설명]\n    E --> F[구현·경계 사례 검증]": {
+    "src": "/diagrams/e4234306c7c1c0dcd273.svg",
+    "width": 241.625,
+    "height": 498,
+    "panels": []
+  },
+  "flowchart LR\n    A[입력 그래프] --> B{필요한 결과}\n    B -->|도달·연결| C[DFS 또는 BFS]\n    B -->|최소 간선 수| D[BFS]\n    B -->|선행 작업 순서| E[위상 정렬]\n    E --> F{모든 정점 처리?}\n    F -->|아니오| G[순환 감지]\n    F -->|예| H[유효한 순서]": {
+    "src": "/diagrams/af5abbca0fabf6f3f074.svg",
+    "width": 516.953125,
+    "height": 627.53125,
+    "panels": [
+      {
+        "offset": 0,
+        "width": 300,
+        "height": 627.53125
+      },
+      {
+        "offset": 108.4765625,
+        "width": 300,
+        "height": 627.53125
+      },
+      {
+        "offset": 216.953125,
+        "width": 300,
+        "height": 627.53125
+      }
+    ]
+  },
+  "flowchart TD\n    Seeds[허용된 시작 URL] --> Frontier[호스트별 Frontier]\n    Frontier --> Scheduler[호스트별 속도 스케줄러]\n    Scheduler --> Fetcher[Fetcher 작업자]\n    Fetcher --> Parser[파서·링크 추출]\n    Parser --> Frontier\n    Parser --> Fingerprint[URL·본문 중복 검사]\n    Fingerprint --> ObjectStore[(원문 저장소)]\n    Fingerprint --> IndexQueue[색인 작업 큐]\n    IndexQueue --> Index[(역색인)]": {
+    "src": "/diagrams/bad7e37bcd29c9de01d1.svg",
+    "width": 320.25390625,
+    "height": 696.4716796875,
+    "panels": [
+      {
+        "offset": 0,
+        "width": 300,
+        "height": 696.4716796875
+      },
+      {
+        "offset": 20.25390625,
+        "width": 300,
+        "height": 696.4716796875
+      }
+    ]
+  },
+  "flowchart LR\n    Orders[주문 원장] --> EventLog[주문·취소 이벤트 로그]\n    EventLog --> Dedup[이벤트 ID 중복 검사]\n    Dedup --> Buckets[(일별 상품·카테고리 수량)]\n    Buckets --> Ranker[7일 합산·Top K 계산]\n    Ranker --> Snapshot[(버전별 순위 스냅샷)]\n    Snapshot --> Cache[읽기 캐시]\n    Cache --> API[카테고리 순위 API]": {
+    "src": "/diagrams/54d456b960d7541d375e.svg",
+    "width": 214.8125,
+    "height": 724.0379028320312,
+    "panels": []
   }
 }

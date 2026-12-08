@@ -6664,5 +6664,181 @@
         "followUp": "ConcurrentHashMap에서 `get` 후 `put`을 묶어 조건부 갱신해야 한다면 어떤 원자 연산·versioning을 사용하나요?"
       }
     ]
+  },
+  "system-design-27-web-crawler-design": {
+    "reviewedAt": "2026-12-09",
+    "scope": "URL 수·문서 크기·신선도는 가상 입력이다. 수집 허용 범위와 사이트 정책을 실제 대상별로 확인한다.",
+    "sources": [
+      {
+        "label": "System Design Primer — Web crawler",
+        "url": "https://github.com/donnemartin/system-design-primer/blob/ae9bbd7b02d90b9866215de185217d33f39ab733/solutions/system_design/web_crawler/README.md"
+      },
+      {
+        "label": "RFC 9309 Robots Exclusion Protocol",
+        "url": "https://www.rfc-editor.org/rfc/rfc9309"
+      }
+    ],
+    "questions": [
+      {
+        "question": "서로 다른 작업자가 같은 URL을 동시에 가져가지 않도록 Frontier의 예약·완료·재시도 상태를 어떻게 설계하겠습니까?",
+        "points": [
+          "URL 상태를 DISCOVERED·LEASED·FETCHED로 구분하고 작업자가 원자적으로 lease를 얻는다.",
+          "작업자 중단 시 lease 만료 후 재배정한다.",
+          "at-least-once 재처리를 전제로 URL·버전별 색인 쓰기를 멱등하게 한다."
+        ],
+        "pitfall": "큐에서 꺼낸 URL을 즉시 삭제해 작업자 장애 때 유실하는 설계.",
+        "followUp": "lease 만료 직전 작업자가 성공했는데 다른 작업자도 예약하면 어떻게 합니까?"
+      },
+      {
+        "question": "같은 문서가 여러 URL로 보이고 본문도 바뀔 때 URL 중복과 콘텐츠 중복을 각각 어떻게 처리하겠습니까?",
+        "points": [
+          "정규화 URL 키로 동일 주소를 구분하되 쿼리 파라미터를 임의 삭제하지 않는다.",
+          "본문 해시로 동일 바이트 문서를 찾아내고, 필요하면 유사도 지문을 추가한다.",
+          "재방문 시 content_version과 이전 해시를 비교해 색인 갱신을 결정한다."
+        ],
+        "pitfall": "URL이 다르면 항상 다른 콘텐츠이거나, 해시가 같으면 URL까지 합쳐도 된다고 보는 답변.",
+        "followUp": "리다이렉트와 canonical 힌트가 서로 충돌하면 어떤 정보를 보존합니까?"
+      },
+      {
+        "question": "한 호스트에 대한 요청이 몰리지 않게 하면서 전체 처리량을 높이려면 어떤 스케줄링 단위와 지표가 필요합니까?",
+        "points": [
+          "호스트별 큐·동시 요청 상한·next_allowed_at으로 요청을 분산한다.",
+          "429·5xx와 시간 초과에 제한된 백오프를 적용하고 영구 오류와 구분한다.",
+          "호스트별 요청률·429 비율과 전체 fetch 지연·큐 대기를 함께 측정한다."
+        ],
+        "pitfall": "전역 QPS만 제한하면 인기 호스트 한 곳에 요청이 몰릴 수 있다.",
+        "followUp": "한 호스트가 계속 429를 반환할 때 다른 호스트의 처리량을 유지하려면?"
+      }
+    ]
+  },
+  "system-design-28-category-ranking-design": {
+    "reviewedAt": "2026-12-09",
+    "scope": "주문량·조회량·순위 주기는 가상 입력이며 판매량과 카테고리 귀속 정책을 먼저 확정한다.",
+    "sources": [
+      {
+        "label": "System Design Primer — Sales rank by category",
+        "url": "https://github.com/donnemartin/system-design-primer/blob/ae9bbd7b02d90b9866215de185217d33f39ab733/solutions/system_design/sales_rank/README.md"
+      }
+    ],
+    "questions": [
+      {
+        "question": "완료 주문과 환불 이벤트가 중복·역순 도착할 때 7일 판매량을 어떻게 정확하게 갱신하겠습니까?",
+        "points": [
+          "원장 주문 ID와 이벤트 ID를 분리하고 이벤트 ID로 중복 반영을 막는다.",
+          "취소·환불은 대상 판매를 참조하는 보정으로 일별 버킷을 갱신한다.",
+          "늦은 이벤트가 과거 버킷을 바꾸면 영향 카테고리의 스냅샷을 다시 계산한다."
+        ],
+        "pitfall": "마지막 도착 이벤트만 믿고 역순 이벤트가 과거 판매를 되살리게 하는 답변.",
+        "followUp": "주문 완료·취소·재결제가 순서 없이 도착하면 원장 상태를 어떻게 재구성합니까?"
+      },
+      {
+        "question": "인기 카테고리 하나에 트래픽이 집중되면 집계 키와 Top K 계산을 어떻게 나누겠습니까?",
+        "points": [
+          "카테고리·상품 단위 집계에 부분 분할을 도입해 핫 키를 줄인다.",
+          "분할 결과를 합쳐 전역 Top K를 계산하고 동률 정렬 기준을 고정한다.",
+          "근사 알고리즘을 쓰면 순위 오차를 명시하고 정확성 요구와 비교한다."
+        ],
+        "pitfall": "각 분할의 작은 Top K만 합치면 전역 결과가 항상 정확하다고 가정하는 답변.",
+        "followUp": "동률 상품이 많은 카테고리의 페이지네이션 순서를 어떻게 안정화합니까?"
+      },
+      {
+        "question": "시간당 한 번 갱신하는 순위에서 화면 응답과 데이터 신선도를 각각 어떤 지표로 보장하겠습니까?",
+        "points": [
+          "완성된 버전별 스냅샷을 캐시에 제공하고 버전 포인터를 원자적으로 교체한다.",
+          "API p99와 now-calculated_at 신선도 지연을 별도 목표로 둔다.",
+          "원장 샘플과 버킷·스냅샷을 대조하고 지연 이벤트·환불 사례를 검증한다."
+        ],
+        "pitfall": "응답이 빠르다는 이유로 순위가 최신이라고 결론 내리는 답변.",
+        "followUp": "스냅샷 계산이 실패하면 이전 버전을 얼마 동안 제공하고 어떻게 표시합니까?"
+      }
+    ]
+  },
+  "cs-12-coding-interview-problem-solving": {
+    "reviewedAt": "2026-12-09",
+    "scope": "코딩 면접 접근법은 학습용 예시이며 회사별 평가 기준과 제한 시간은 다를 수 있다.",
+    "sources": [
+      {
+        "label": "Tech Interview Handbook — Techniques",
+        "url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/coding-interview-techniques.md"
+      },
+      {
+        "label": "Tech Interview Handbook — Rubrics",
+        "url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/coding-interview-rubrics.md"
+      }
+    ],
+    "questions": [
+      {
+        "question": "새 문제를 받았을 때 코드를 쓰기 전 어떤 질문과 반례를 확인하고, 그 결과로 풀이의 불변식을 어떻게 세우겠습니까?",
+        "points": [
+          "입력 크기·정렬·중복·결과 개수와 경계 조건을 명확히 한다.",
+          "작은 예시와 반례를 손으로 풀어 반복되는 규칙을 찾는다.",
+          "반복마다 유지할 불변식을 말하고 그 불변식으로 정당성을 설명한다."
+        ],
+        "pitfall": "패턴 이름만 말하고 문제의 전제나 불변식은 확인하지 않는 답변.",
+        "followUp": "당신의 첫 예시가 통과하지만 중복 값에서 실패한다면 어떤 반례를 추가합니까?"
+      },
+      {
+        "question": "정렬된 배열의 두 수 합 문제에서 이중 반복문, 해시, 양끝 포인터 풀이의 시간·공간 비용과 전제 조건을 비교하세요.",
+        "points": [
+          "모든 쌍은 O(n²) 시간·O(1) 공간이다.",
+          "해시 보수 탐색은 평균 O(n) 시간·O(n) 공간이며 정렬이 필요 없다.",
+          "양끝 포인터는 정렬 입력에서 O(n) 시간·O(1) 공간이고 정렬 비용은 별도다."
+        ],
+        "pitfall": "정렬되지 않은 입력을 정렬하고도 전체 비용을 O(n)이라 말하는 답변.",
+        "followUp": "원래 인덱스를 반환해야 한다면 정렬 기반 풀이에서 무엇을 보존합니까?"
+      },
+      {
+        "question": "구현이 끝난 뒤 정상·경계·반례 입력을 어떤 순서로 확인하고, 발견한 오류를 면접관에게 어떻게 설명하겠습니까?",
+        "points": [
+          "정상 입력 뒤 빈 배열·단일 원소·중복·음수·답 없음 등 경계 사례를 실행한다.",
+          "포인터·상태를 단계별로 추적하고 실패한 불변식을 찾는다.",
+          "수정 이유와 새 시간·공간 비용을 설명한 뒤 반례를 다시 실행한다."
+        ],
+        "pitfall": "예시 하나만 통과한 뒤 정답이라고 선언하는 답변.",
+        "followUp": "한 원소를 두 번 사용하는 버그를 어떤 최소 입력으로 드러내겠습니까?"
+      }
+    ]
+  },
+  "cs-13-graph-traversal-interview": {
+    "reviewedAt": "2026-12-09",
+    "scope": "O(V+E)는 인접 목록과 제한된 방문을 가정하며 가중치·방향에 따라 선택이 달라진다.",
+    "sources": [
+      {
+        "label": "Tech Interview Handbook — Graph",
+        "url": "https://github.com/yangshun/tech-interview-handbook/blob/e1d28e8886c0b6ff3e50da991ce0e895134ddc59/apps/website/contents/algorithms/graph.md"
+      }
+    ],
+    "questions": [
+      {
+        "question": "간선 가중치가 없는 그래프에서 BFS가 최단 간선 수 경로를 보장하는 이유와 DFS가 그렇지 않은 이유를 설명하세요.",
+        "points": [
+          "BFS는 시작점에서 거리 0·1·2 순서로 정점을 처음 방문한다.",
+          "따라서 동일 간선 비용에서 첫 방문 거리가 최소 간선 수다.",
+          "DFS는 한 분기를 먼저 깊게 탐색하므로 첫 경로가 최단일 필요가 없다."
+        ],
+        "pitfall": "가중치가 다른 그래프에도 일반 BFS가 최소 비용 경로를 보장한다고 답하는 것.",
+        "followUp": "가중치 0과 1만 있다면 어떤 방식으로 최단 비용을 찾을 수 있습니까?"
+      },
+      {
+        "question": "순환 그래프에서 방문 표시를 큐에 넣을 때 할지 꺼낼 때 할지 선택하고, 중복 큐 삽입에 미치는 영향을 설명하세요.",
+        "points": [
+          "큐에 넣는 순간 방문 표시하면 동일 정점의 중복 삽입을 막는다.",
+          "꺼낼 때만 표시하면 여러 부모가 같은 정점을 큐에 넣어 큐 크기가 커질 수 있다.",
+          "도달 여부뿐 아니라 부모·거리 기록 시점도 방문 규칙과 일치시킨다."
+        ],
+        "pitfall": "방문 집합을 아예 두지 않아 순환에서 무한 반복하는 구현.",
+        "followUp": "두 부모가 한 자식을 공유할 때 큐에 몇 번 들어갈 수 있습니까?"
+      },
+      {
+        "question": "선행 작업 그래프에 순환이 있을 때 Kahn 알고리즘이 어떻게 이를 감지하는지 설명하세요.",
+        "points": [
+          "모든 정점의 진입차수를 세고 0인 정점부터 처리한다.",
+          "간선을 제거하듯 후속 정점의 진입차수를 줄여 새 0 정점을 넣는다.",
+          "처리한 정점 수가 전체보다 작으면 순환 때문에 남은 정점이 있다."
+        ],
+        "pitfall": "간선이 없는 정점을 정점 집합에서 빼 처리 수 비교를 왜곡하는 답변.",
+        "followUp": "자기 자신으로 향하는 간선 하나는 어떻게 검출됩니까?"
+      }
+    ]
   }
 }

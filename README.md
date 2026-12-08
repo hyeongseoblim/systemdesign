@@ -30,7 +30,7 @@
 | `interview_sessions` / `interview_turns` | 대화형 면접 세션과 턴 기록 · 피드백 · 토큰 사용량 |
 
 카드 출처는 두 가지다.
-1. **수동(MANUAL)** — `apps/api/src/main/resources/content/*.md`(프론트매터 + 마크다운)를 `ContentSeeder`가 부팅 시 slug 기준 멱등 적재. 현재 소스 기준 **8개 영역 129개 카드** 시드.
+1. **수동(MANUAL)** — `apps/api/src/main/resources/content/*.md`(프론트매터 + 마크다운)를 `ContentSeeder`가 부팅 시 slug 기준 멱등 적재. 현재 소스 기준 **8개 영역 133개 카드** 시드.
 2. **AI 생성(AI_GENERATED)** — 선택적 유료 파이프라인. 기본 비활성화하며, Cloud Run에서 정기 실행하려면 외부 스케줄러와 비용 한도를 먼저 구성한다.
 
 카드가 **읽는 학습**이라면, 면접은 **대답하는 학습**이다. `/interview`에서 영역·주제·난이도를
@@ -59,7 +59,7 @@ cd infra && docker compose -f docker-compose.local.yml up -d
 
 # API (JDK 25 필요)
 cd apps/api && ./gradlew bootRun
-# Flyway가 스키마 생성 → ContentSeeder가 129개 카드 적재
+# Flyway가 스키마 생성 → ContentSeeder가 133개 카드 적재
 ```
 > **주의**: 프로젝트 툴체인은 **JDK 25**다(Gradle 9.6 / Kotlin 2.3 / Spring Boot 3.5). JDK 21~24로는 Gradle 데몬은 뜨지만 툴체인 25를 요구하므로, 로컬에 JDK 25가 없으면 Gradle이 자동 다운로드를 시도한다.
 

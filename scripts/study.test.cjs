@@ -108,11 +108,11 @@ test('랜덤 추천은 미학습을 우선하고 재추천·모두 완료·빈 �
   assert.equal(randomRecommendation([cards[0]], {}, 'a', () => 0).id, 'a');
   assert.equal(randomRecommendation([], {}), undefined);
 });
-test('129개 카드의 387개 점검 기준은 실제 질문과 정확히 연결된다', () => {
+test('133개 카드의 399개 점검 기준은 실제 질문과 정확히 연결된다', () => {
   const guides = JSON.parse(readFileSync(path.join(web, 'content/answer-guides.json'), 'utf8'));
   const contentDirectory = path.join(root, 'apps/api/src/main/resources/content');
   const slugs = readdirSync(contentDirectory).filter(name => name.endsWith('.md')).map(name => name.slice(0, -3));
-  assert.equal(slugs.length, 129);
+  assert.equal(slugs.length, 133);
   assert.deepEqual(Object.keys(guides).sort(), slugs.sort());
   let questionCount = 0;
   for (const [slug, guide] of Object.entries(guides)) {
@@ -126,7 +126,7 @@ test('129개 카드의 387개 점검 기준은 실제 질문과 정확히 연결
     }
     assert.ok(guide.sources.every(source => new URL(source.url).protocol === 'https:'));
   }
-  assert.equal(questionCount, 387);
+  assert.equal(questionCount, 399);
 });
 test('V8은 배포된 원본을 유지하고 기존 질문·카드 ID를 변경하지 않는다', () => {
   const directory = path.join(root, 'apps/api/src/main/resources');

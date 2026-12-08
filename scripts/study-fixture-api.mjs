@@ -1,4 +1,4 @@
-// Read-only local fixture built from the repository's real 129-card curriculum.
+// Read-only local fixture built from the repository's real 133-card curriculum.
 // IDs are deterministic test IDs; this script never connects to an operating DB.
 import { createServer } from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';

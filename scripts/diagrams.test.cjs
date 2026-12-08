@@ -29,7 +29,7 @@ test('모든 Mermaid 및 문자 도표에 원본과 연결된 SVG 이미지가 �
       assert.ok(image.width > 0 && image.height > 0);
     }
   }
-  assert.equal(mermaid, 266); assert.equal(ascii, 7);
+  assert.equal(mermaid, 270); assert.equal(ascii, 7);
 });
 
 test('넓은 도표의 세로 확대 구간은 양끝을 포함해 원본 전체를 빠짐없이 덮는다', () => {
