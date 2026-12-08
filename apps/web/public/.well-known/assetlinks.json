@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.jobstudy.pwa",
+      "sha256_cert_fingerprints": [
+        "7B:A7:BF:1E:A3:9B:5D:78:35:DA:C8:AE:E7:46:22:50:67:9C:0E:82:C7:EB:94:C9:DD:38:F3:EF:28:1A:DF:51"
+      ]
+    }
+  }
+]
