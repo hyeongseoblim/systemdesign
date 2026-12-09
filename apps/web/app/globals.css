@@ -1507,41 +1507,80 @@ body:has(dialog[open]) {
 .content blockquote[data-co="tip"] { --co: var(--co-tip); }
 .content blockquote[data-co="tip"]::before { content: "💡"; font-size: 13px; }
 
-/* Diagrams — glare-softened light canvas in dark mode */
+/* Diagrams — native light/dark canvas with adaptive scrolling & lightbox */
 .diagram-image {
   min-width: 0;
   max-width: 100%;
-  margin: 18px 0;
+  margin: 20px 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: light-dark(#ffffff, #e9eef4);
-  color: #1f2937;
-  padding: 14px;
+  background: light-dark(#ffffff, #16191f);
+  color: var(--ink);
+  padding: 12px 14px 14px;
+  overflow: hidden;
 }
-.diagram-image img {
+.diagram-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.diagram-kind {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: -0.01em;
+}
+.diagram-scroll-hint {
+  margin-left: 6px;
+  font-weight: 500;
+  color: var(--accent);
+}
+.diagram-viewport {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 0;
+  text-align: center;
+}
+.diagram-viewport.is-scrollable {
+  text-align: left;
+  padding-bottom: 8px;
+}
+.diagram-image img.diagram-overview {
   display: block;
-  width: 100%;
   height: auto;
   margin: 0 auto;
+  cursor: zoom-in;
+  border-radius: 6px;
+}
+.diagram-viewport.is-scrollable img.diagram-overview {
+  margin: 0;
 }
 .diagram-image > .diagram-help {
   margin: 10px 0 0;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .diagram-image > .diagram-help a {
-  color: #245a78;
+  color: var(--accent);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 .diagram-description {
-  margin-top: 10px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
   font-size: 12.5px;
-  color: #374151;
+  color: var(--muted);
 }
 .diagram-description summary {
   cursor: pointer;
-  padding: 6px 0;
+  padding: 4px 0;
   font-weight: 600;
 }
 .content .diagram-image pre {
@@ -1550,9 +1589,65 @@ body:has(dialog[open]) {
   overflow: visible;
   padding: 12px;
   font-size: 12px;
-  background: #f3f6f9;
-  color: #1f2937;
-  border-color: #d1d9e2;
+  background: var(--hl-bg);
+  color: var(--ink);
+  border-color: var(--border);
+}
+
+/* Diagram fullscreen zoom lightbox */
+.diagram-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: light-dark(rgba(15, 23, 42, 0.72), rgba(0, 0, 0, 0.84));
+  backdrop-filter: blur(6px);
+}
+.diagram-lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  background: light-dark(#ffffff, #16191f);
+  border-bottom: 1px solid var(--border);
+}
+.diagram-lightbox-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.diagram-lightbox-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.diagram-lightbox-stage {
+  flex: 1 1 auto;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  cursor: grab;
+  padding: 20px;
+  display: grid;
+  place-items: safe center;
+}
+.diagram-lightbox-stage:active {
+  cursor: grabbing;
+}
+.diagram-lightbox-canvas {
+  background: light-dark(#ffffff, #16191f);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+}
+.diagram-lightbox-canvas img {
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 /* ─────────────────────────────────────────────

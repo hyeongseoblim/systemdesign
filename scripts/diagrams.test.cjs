@@ -23,7 +23,13 @@ test('모든 Mermaid 및 문자 도표에 원본과 연결된 SVG 이미지가 �
       const svg = readFileSync(path.join(web, 'public', image.src), 'utf8');
       if (source.includes('BEGIN; SELECT qty (10)')) assert.match(svg, /BEGIN; SELECT qty \(10\)/);
       assert.doesNotMatch(svg, /ﬂ°|¶ß/, 'Mermaid entity placeholders must be decoded');
-      if (source.startsWith('sequenceDiagram')) { assert.equal(image.width, 300); assert.equal(image.panels.length, 0); }
+      if (source.startsWith('sequenceDiagram')) {
+        assert.ok(image.width >= 300 && image.width <= 1200, `unexpected sequence width ${image.width} in ${file}`);
+        assert.match(svg, /seq-lifeline/, 'sequence diagrams must render visual lifelines');
+        assert.match(svg, /<marker\b/, 'sequence diagrams must render directional arrowheads');
+      }
+      assert.match(svg, /prefers-color-scheme:\s*dark/, `dark mode CSS missing in ${file}`);
+      assert.ok(image.width <= 1200, `diagram too wide (${image.width}px) in ${file}`);
       assert.match(svg, /<svg\b/); assert.match(svg, /viewBox=/);
       assert.doesNotMatch(svg, /<script\b|<foreignObject\b|href="https?:/i);
       assert.ok(image.width > 0 && image.height > 0);
