@@ -12,7 +12,13 @@ import GlobalLoadingBar from "@/components/GlobalLoadingBar";
 export const metadata: Metadata = {
   title: "STUDY WITH JOB — 커리어를 만드는 기술 학습",
   description: "매일 쌓이는 백엔드/시스템 디자인 학습 카드",
-  icons: { apple: "/icon-192.png" },
+  icons: {
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: "/icon-192.png",
+  },
   appleWebApp: { capable: true, statusBarStyle: "default", title: "STUDY WITH JOB" },
 };
 
