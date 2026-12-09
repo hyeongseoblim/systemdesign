@@ -257,9 +257,10 @@ export default function CardFeed({ initial, area, mode, difficulty, view = "expl
       )}
 
       {loading && view !== "home" && (
-        <p className="catalog-status catalog-status-note" role="status">
-          전체 목록을 확인하고 있어요. 검색 결과가 더 추가될 수 있습니다.
-        </p>
+        <div className="catalog-status catalog-status-note" role="status">
+          <span>전체 목록을 확인하고 있어요. 검색 결과가 더 추가될 수 있습니다.</span>
+          <div className="inline-loading-bar" aria-hidden="true"><span /></div>
+        </div>
       )}
 
       {error && (
@@ -302,7 +303,10 @@ export default function CardFeed({ initial, area, mode, difficulty, view = "expl
       )}
 
       {view === "review" && !ready && (
-        <p className="catalog-status catalog-status-note" role="status">복습 기록을 확인하고 있어요.</p>
+        <div className="catalog-status catalog-status-note" role="status">
+          <span>복습 기록을 확인하고 있어요.</span>
+          <div className="inline-loading-bar" aria-hidden="true"><span /></div>
+        </div>
       )}
 
       {view !== "home" && (

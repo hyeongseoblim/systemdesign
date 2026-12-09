@@ -1,4 +1,9 @@
 // 백엔드 API 클라이언트 + 타입 (apps/api DTO와 1:1 매칭)
+import { trackDataLoad } from "./loading";
+
+function trackedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return trackDataLoad(() => fetch(input, init));
+}
 
 export type TopicArea =
   | "SYSTEM_DESIGN"
@@ -114,7 +119,7 @@ export async function getFeed(params: {
 
   const server = typeof window === "undefined";
   const endpoint = server ? `${API_BASE}/api/v1/cards` : "/api/study/cards";
-  const res = await fetch(`${endpoint}?${q.toString()}`, {
+  const res = await trackedFetch(`${endpoint}?${q.toString()}`, {
     cache: server ? "force-cache" : "no-store",
     ...(server ? { next: { revalidate: 60 } } : {}),
     signal: AbortSignal.timeout(30_000),
@@ -128,7 +133,7 @@ export class CardFetchError extends Error {
 }
 
 export async function getCard(id: string): Promise<CardDetail> {
-  const res = await fetch(`${API_BASE}/api/v1/cards/${id}`, {
+  const res = await trackedFetch(`${API_BASE}/api/v1/cards/${id}`, {
     cache: "no-store",
     signal: AbortSignal.timeout(30_000),
   });
@@ -202,14 +207,14 @@ async function jsonOrThrow<T>(res: Response, fallback: string): Promise<T> {
 }
 
 export async function listInterviews(limit = 20): Promise<InterviewSummary[]> {
-  const res = await fetch(`${API_BASE}/api/v1/interviews?limit=${limit}`, {
+  const res = await trackedFetch(`${API_BASE}/api/v1/interviews?limit=${limit}`, {
     cache: "no-store",
   });
   return jsonOrThrow(res, "면접 목록을 불러오지 못했습니다");
 }
 
 export async function getInterview(id: string): Promise<InterviewDetail> {
-  const res = await fetch(`${API_BASE}/api/v1/interviews/${id}`, {
+  const res = await trackedFetch(`${API_BASE}/api/v1/interviews/${id}`, {
     cache: "no-store",
   });
   return jsonOrThrow(res, "면접을 불러오지 못했습니다");
@@ -221,7 +226,7 @@ export async function startInterview(body: {
   difficulty: number;
   cardId?: string;
 }): Promise<InterviewDetail> {
-  const res = await fetch(`${API_BASE}/api/v1/interviews`, {
+  const res = await trackedFetch(`${API_BASE}/api/v1/interviews`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -233,7 +238,7 @@ export async function sendAnswer(
   id: string,
   answer: string
 ): Promise<InterviewDetail> {
-  const res = await fetch(`${API_BASE}/api/v1/interviews/${id}/answers`, {
+  const res = await trackedFetch(`${API_BASE}/api/v1/interviews/${id}/answers`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ answer }),
@@ -242,7 +247,7 @@ export async function sendAnswer(
 }
 
 export async function finishInterview(id: string): Promise<InterviewDetail> {
-  const res = await fetch(`${API_BASE}/api/v1/interviews/${id}/finish`, {
+  const res = await trackedFetch(`${API_BASE}/api/v1/interviews/${id}/finish`, {
     method: "POST",
   });
   return jsonOrThrow(res, "피드백을 생성하지 못했습니다");
@@ -262,7 +267,7 @@ export interface Interactions {
 }
 
 export async function getInteractions(cardId: string): Promise<Interactions> {
-  const res = await fetch(`${API_BASE}/api/v1/cards/${cardId}/interactions`, {
+  const res = await trackedFetch(`${API_BASE}/api/v1/cards/${cardId}/interactions`, {
     cache: "no-store",
   });
   if (!res.ok) throw new Error(`interactions failed: ${res.status}`);
@@ -274,7 +279,7 @@ export async function saveAnswer(
   questionId: string,
   answer: string
 ): Promise<AnswerItem> {
-  const res = await fetch(
+  const res = await trackedFetch(
     `${API_BASE}/api/v1/cards/${cardId}/answers/${questionId}`,
     {
       method: "PUT",
@@ -289,7 +294,7 @@ export async function saveAnswer(
 export async function toggleBookmark(
   cardId: string
 ): Promise<{ bookmarked: boolean }> {
-  const res = await fetch(`${API_BASE}/api/v1/cards/${cardId}/bookmark`, {
+  const res = await trackedFetch(`${API_BASE}/api/v1/cards/${cardId}/bookmark`, {
     method: "POST",
   });
   if (!res.ok) throw new Error(`bookmark failed: ${res.status}`);

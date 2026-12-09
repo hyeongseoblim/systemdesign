@@ -91,6 +91,11 @@ export default function HomeDashboard({ cards, records, ready, loading, error, c
 
       <section className="home-focus" aria-label="지금 학습할 한 장" aria-busy={!primary && (!ready || loading)}>
         <Card className="home-focus-card">
+          {loading && !error && (
+            <div className="inline-loading-bar home-focus-loading" aria-hidden="true">
+              <span />
+            </div>
+          )}
           <div className="home-focus-caption">
             <Badge
               variant={primary ? (state.action === "review" ? "warning" : "info") : error ? "error" : "neutral"}

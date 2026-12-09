@@ -6,6 +6,8 @@ import { Suspense } from "react";
 import Providers from "@/components/Providers";
 import AppNavigation from "@/components/AppNavigation";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
+import SplashScreen from "@/components/SplashScreen";
+import GlobalLoadingBar from "@/components/GlobalLoadingBar";
 
 export const metadata: Metadata = {
   title: "STUDY WITH JOB — 커리어를 만드는 기술 학습",
@@ -30,11 +32,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ko">
+    <html lang="ko" suppressHydrationWarning>
       <head>
         <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="preload" as="image" href="/splash-mascot.webp" type="image/webp" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(sessionStorage.getItem("jobStudy::splashSeen")==="1"){document.documentElement.dataset.splash="skip";}}catch(e){}`,
+          }}
+        />
       </head>
       <body>
+        <SplashScreen />
+        <Suspense fallback={null}><GlobalLoadingBar /></Suspense>
         <Providers>
           <a className="skip-to-content" href="#main-content">본문으로 바로가기</a>
           <main id="main-content" className="app" tabIndex={-1}>{children}</main>

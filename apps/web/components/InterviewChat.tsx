@@ -72,7 +72,10 @@ export default function InterviewChat({
       {busy === "answer" && (
         <div className="turn interviewer">
           <span className="who">면접관</span>
-          <div className="bubble">답변을 정리하고 있어요…</div>
+          <div className="bubble">
+            답변을 정리하고 있어요…
+            <div className="inline-loading-bar inline-loading-bar-compact" aria-hidden="true"><span /></div>
+          </div>
         </div>
       )}
 
@@ -89,7 +92,10 @@ export default function InterviewChat({
       )}
 
       {busy === "finish" && (
-        <p className="hint">면접 전체를 평가하는 중입니다…</p>
+        <div className="catalog-status catalog-status-note" role="status">
+          <span>면접 전체를 평가하는 중입니다…</span>
+          <div className="inline-loading-bar" aria-hidden="true"><span /></div>
+        </div>
       )}
 
       {error && <p className="form-error">{error}</p>}

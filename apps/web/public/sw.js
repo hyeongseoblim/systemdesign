@@ -2,11 +2,15 @@ const PREFIX = "study-with-job-";
 const PAGES = PREFIX + "pages-v3";
 const ASSETS = PREFIX + "assets-v3";
 const OFFLINE = "/offline.html";
+const SPLASH_MASCOT = "/splash-mascot.webp";
 const PAGE_LIMIT = 20;
 const ASSET_LIMIT = 120;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(PAGES).then((cache) => cache.add(OFFLINE)));
+  event.waitUntil(Promise.all([
+    caches.open(PAGES).then((cache) => cache.add(OFFLINE)),
+    caches.open(ASSETS).then((cache) => cache.add(SPLASH_MASCOT)).catch(() => {}),
+  ]));
 });
 
 self.addEventListener("activate", (event) => {
@@ -69,7 +73,11 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     const isCard = /^\/cards\/[0-9a-f-]{36}$/i.test(url.pathname);
     event.respondWith(readPage(request, isCard));
-  } else if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/diagrams/")) {
+  } else if (
+    url.pathname.startsWith("/_next/static/")
+    || url.pathname.startsWith("/diagrams/")
+    || url.pathname === SPLASH_MASCOT
+  ) {
     event.respondWith(readAsset(request));
   }
 });
