@@ -53,7 +53,7 @@ try {
       fontFamily: font,
       themeVariables: {
         fontFamily: font,
-        fontSize: '14.5px',
+        fontSize: '15.5px',
         background: '#ffffff',
         primaryColor: '#f8fafc',
         primaryTextColor: '#0f172a',
@@ -79,18 +79,18 @@ try {
         htmlLabels: false,
         useMaxWidth: false,
         curve: 'basis',
-        padding: 14,
-        wrappingWidth: 175,
-        nodeSpacing: 26,
-        rankSpacing: 42,
+        padding: 11,
+        wrappingWidth: 135,
+        nodeSpacing: 18,
+        rankSpacing: 36,
       },
       state: {
         useMaxWidth: false,
-        padding: 12,
+        padding: 10,
       },
       er: {
         useMaxWidth: false,
-        fontSize: 13,
+        fontSize: 13.5,
       },
       class: {
         useMaxWidth: false,
@@ -179,7 +179,7 @@ try {
         return hslToHex(h, Math.min(Math.max(s, 0.45), 0.85), 0.62);
       }
 
-      // Inject direction TB inside flowcharts & subgraphs so side-by-side subgraphs don't stretch to 2000px strips
+      // Inject direction TB inside flowcharts & subgraphs, and stack disconnected top-level subgraphs vertically for mobile screens
       function normalizeFlowchart(src) {
         let code = src
           .replace(/^(\s*(?:flowchart|graph))\s+(?:LR|RL)\b/m, '$1 TB')
@@ -188,16 +188,35 @@ try {
         if (/^\s*(?:flowchart|graph)\b/m.test(code) && /\bsubgraph\b/.test(code)) {
           const lines = code.split('\n');
           const out = [];
+          let depth = 0;
+          const topSubgraphs = [];
+          const outerEdgeLines = [];
           for (let i = 0; i < lines.length; i++) {
-            out.push(lines[i]);
-            if (/^\s*subgraph\b/.test(lines[i])) {
-              // Check if next non-empty line already specifies direction
+            const line = lines[i];
+            const subMatch = line.match(/^\s*subgraph\s+([A-Za-z_][A-Za-z0-9_-]*)/);
+            if (/^\s*subgraph\b/.test(line)) {
+              if (depth === 0 && subMatch) topSubgraphs.push({ id: subMatch[1], body: [] });
+              depth++;
+              out.push(line);
               let j = i + 1;
               while (j < lines.length && !lines[j].trim()) j++;
               if (j < lines.length && !/^\s*direction\s+/i.test(lines[j])) {
-                const indent = (lines[i].match(/^(\s*)/)?.[1] || '') + '  ';
+                const indent = (line.match(/^(\s*)/)?.[1] || '') + '  ';
                 out.push(`${indent}direction TB`);
               }
+            } else if (/^\s*end\s*$/.test(line)) {
+              depth = Math.max(0, depth - 1);
+              out.push(line);
+            } else {
+              if (depth > 0 && topSubgraphs.length) topSubgraphs[topSubgraphs.length - 1].body.push(line);
+              else if (depth === 0 && /-->|---|==>|-\.-|~~~/.test(line)) outerEdgeLines.push(line);
+              out.push(line);
+            }
+          }
+          // If there are multiple top-level subgraphs with no cross-subgraph edges outside them, stack them vertically
+          if (topSubgraphs.length >= 2 && outerEdgeLines.length === 0) {
+            for (let k = 0; k < topSubgraphs.length - 1; k++) {
+              out.push(`  ${topSubgraphs[k].id} ~~~ ${topSubgraphs[k + 1].id}`);
             }
           }
           code = out.join('\n');
@@ -319,8 +338,8 @@ try {
           else styled.removeAttribute('style');
         }
 
-        // Expand viewBox with balanced breathing room
-        const pad = 16;
+        // Expand viewBox with compact breathing room for mobile screens
+        const pad = 10;
         box[0] = Math.floor(box[0] - pad);
         box[1] = Math.floor(box[1] - pad);
         box[2] = Math.ceil(box[2] + pad * 2);

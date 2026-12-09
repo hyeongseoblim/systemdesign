@@ -164,25 +164,35 @@ export default function CardDiagram({ source }: { source: string }) {
   }, [lightboxOpen]);
 
   const diagram = image ?? generated;
-  const readableMinW = diagram ? Math.round(diagram.width * 0.72) : 0;
-  const isScrollable = !!(diagram && width > 0 && readableMinW > width);
+  const isScaledDown = !!(diagram && width > 0 && diagram.width > width * 1.15);
   const showDetails = !!(diagram && width > 0 && diagram.width > width * 1.25);
 
-  // Never stretch narrow SVGs up to 100%, and never crush wide SVGs below 0.72x readable text scale
+  // Never clip diagrams horizontally and never stretch narrow SVGs past their crisp natural width
   const imgStyle = diagram
     ? width > 0
-      ? isScrollable
-        ? { width: `${readableMinW}px`, maxWidth: "none" as const }
-        : { width: `${Math.min(Math.round(diagram.width), Math.round(width))}px`, maxWidth: "100%" as const }
-      : { width: `min(100%, ${Math.round(diagram.width)}px)` }
+      ? { width: `${Math.min(Math.round(diagram.width), Math.round(width))}px`, maxWidth: "100%" as const }
+      : { width: `min(100%, ${Math.round(diagram.width)}px)`, maxWidth: "100%" as const }
     : undefined;
 
   function openLightbox() {
     if (!diagram) return;
-    const availW = typeof window !== "undefined" ? Math.max(320, window.innerWidth - 64) : 800;
-    const fit = Math.min(1.15, availW / diagram.width);
-    setZoom(diagram.width <= availW ? 1 : Math.max(0.85, +fit.toFixed(2)));
+    const vw = typeof window !== "undefined" ? window.innerWidth : 800;
+    const availW = Math.max(320, vw - 40);
+    if (vw < 640) {
+      // On phones (e.g. Galaxy S26 Ultra), open at crisp 100%+ readable scale right away
+      setZoom(diagram.width > availW ? 1.1 : 1);
+    } else {
+      const fit = Math.min(1.15, availW / diagram.width);
+      setZoom(diagram.width <= availW ? 1 : Math.max(0.85, +fit.toFixed(2)));
+    }
     setLightboxOpen(true);
+  }
+
+  function toggleQuickZoom() {
+    if (!diagram || !stageRef.current) return;
+    const availW = Math.max(240, stageRef.current.clientWidth - 28);
+    const fitRatio = Math.max(0.5, Math.min(1.2, +(availW / diagram.width).toFixed(2)));
+    setZoom(z => (z > fitRatio + 0.25 ? fitRatio : Math.max(1.4, +(fitRatio * 1.65).toFixed(2))));
   }
 
   function fitToLightbox() {
@@ -227,7 +237,7 @@ export default function CardDiagram({ source }: { source: string }) {
             <div className="diagram-toolbar">
               <span className="diagram-kind">
                 {kind}
-                {isScrollable && <span className="diagram-scroll-hint">· 좌우 스크롤</span>}
+                {isScaledDown && <span className="diagram-scroll-hint">· 눌러서 확대</span>}
               </span>
               <Button
                 type="button"
@@ -239,7 +249,7 @@ export default function CardDiagram({ source }: { source: string }) {
                 aria-label={`${kind} 크게 보기`}
               />
             </div>
-            <div className={`diagram-viewport${isScrollable ? " is-scrollable" : ""}`} ref={viewportRef}>
+            <div className="diagram-viewport" ref={viewportRef}>
               <img
                 className="diagram-overview"
                 src={diagram.src}
@@ -338,6 +348,7 @@ export default function CardDiagram({ source }: { source: string }) {
             onPointerMove={onStagePointerMove}
             onPointerUp={onStagePointerUp}
             onPointerCancel={onStagePointerUp}
+            onDoubleClick={toggleQuickZoom}
           >
             <div className="diagram-lightbox-canvas">
               <img

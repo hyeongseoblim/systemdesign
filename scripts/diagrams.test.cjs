@@ -21,7 +21,10 @@ test('모든 Mermaid 및 문자 도표에 원본과 연결된 SVG 이미지가 �
       const image = images[source]; assert.ok(image, file);
       assert.equal(image.src, `/diagrams/${createHash('sha256').update(source).digest('hex').slice(0,20)}.svg`);
       const svg = readFileSync(path.join(web, 'public', image.src), 'utf8');
-      if (source.includes('BEGIN; SELECT qty (10)')) assert.match(svg, /BEGIN; SELECT qty \(10\)/);
+      if (source.includes('BEGIN; SELECT qty (10)')) {
+        const plain = svg.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+        assert.match(plain, /BEGIN; SELECT qty \(10\)/);
+      }
       assert.doesNotMatch(svg, /ﬂ°|¶ß/, 'Mermaid entity placeholders must be decoded');
       if (source.startsWith('sequenceDiagram')) {
         assert.ok(image.width >= 300 && image.width <= 1200, `unexpected sequence width ${image.width} in ${file}`);

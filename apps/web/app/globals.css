@@ -1353,6 +1353,7 @@ body:has(dialog[open]) {
   color: var(--color-text-accent);
   padding: 2px 6px;
   border-radius: 5px;
+  overflow-wrap: anywhere;
   word-break: break-word;
 }
 .codeblock {
@@ -1375,7 +1376,10 @@ body:has(dialog[open]) {
   border: 1px solid var(--border);
   padding: 28px 16px 14px;
   border-radius: var(--radius);
-  overflow-x: auto;
+  overflow-x: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   line-height: 1.65;
 }
 .content pre code {
@@ -1384,7 +1388,9 @@ body:has(dialog[open]) {
   border-radius: 0;
   color: var(--hl-text);
   font-size: 13px;
-  word-break: normal;
+  white-space: inherit;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .hljs-comment, .hljs-quote { color: var(--hl-comment); font-style: italic; }
@@ -1545,25 +1551,17 @@ body:has(dialog[open]) {
 }
 .diagram-viewport {
   max-width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  padding: 4px 0;
+  overflow: hidden;
+  padding: 2px 0;
   text-align: center;
-}
-.diagram-viewport.is-scrollable {
-  text-align: left;
-  padding-bottom: 8px;
 }
 .diagram-image img.diagram-overview {
   display: block;
+  max-width: 100%;
   height: auto;
   margin: 0 auto;
   cursor: zoom-in;
   border-radius: 6px;
-}
-.diagram-viewport.is-scrollable img.diagram-overview {
-  margin: 0;
 }
 .diagram-image > .diagram-help {
   margin: 10px 0 0;
@@ -2144,7 +2142,41 @@ body:has(dialog[open]) {
 
 @media (max-width: 639px) {
   .app {
-    padding-inline: 16px;
+    padding-inline: 12px;
+  }
+  .starter-deep-dive {
+    margin-inline: -12px;
+    border-inline: 0;
+    border-radius: 0;
+    padding: 14px 12px;
+  }
+  .content {
+    font-size: 15px;
+    line-height: 1.78;
+  }
+  .content pre {
+    padding: 24px 12px 12px;
+    line-height: 1.6;
+  }
+  .content pre code {
+    font-size: 12.5px;
+  }
+  .diagram-image {
+    margin: 16px 0;
+    padding: 10px 8px 10px;
+  }
+  .diagram-toolbar {
+    padding-inline: 4px;
+    margin-bottom: 8px;
+  }
+  .diagram-lightbox-bar {
+    padding: 8px 12px;
+  }
+  .diagram-lightbox-stage {
+    padding: 12px;
+  }
+  .diagram-lightbox-canvas {
+    padding: 10px;
   }
   .home-dashboard {
     gap: 20px;

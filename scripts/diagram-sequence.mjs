@@ -89,10 +89,10 @@ export function sequenceSvg(actors, messages, types, title) {
     return idx != null ? actorList[idx].label.replace(/\n/g, ' ') : clean(id ?? '');
   }
 
-  // Dynamic column spacing so 2-4 actor diagrams are comfortably wide and 5-7 stay compact
-  const colGap = count <= 2 ? 220 : count === 3 ? 190 : count === 4 ? 172 : count === 5 ? 156 : 142;
-  const actorBoxMaxW = colGap - 18;
-  const padX = 28;
+  // Mobile-first compact column spacing tuned for Galaxy S26 Ultra (~372-388px canvas)
+  const colGap = count <= 2 ? 172 : count === 3 ? 144 : count === 4 ? 128 : count === 5 ? 116 : 108;
+  const actorBoxMaxW = colGap - 12;
+  const padX = 16;
   const leftMargin = padX + Math.ceil(actorBoxMaxW / 2);
 
   // Measure whether the rightmost actor has self-messages that need extra right margin
@@ -100,9 +100,9 @@ export function sequenceSvg(actors, messages, types, title) {
   for (const msg of messages) {
     if (msg.from && msg.to && msg.from === msg.to && actorIdx(msg.from) === count - 1) {
       const txt = typeof msg.message === 'string' ? clean(msg.message) : '';
-      const selfLines = wrapLines(txt, 175, 12.5, 500);
-      const maxW = Math.max(...selfLines.map(l => measure(l, 12.5, 500)), 80);
-      extraRight = Math.max(extraRight, Math.ceil(46 + maxW + 14 - actorBoxMaxW / 2));
+      const selfLines = wrapLines(txt, 148, 13, 500);
+      const maxW = Math.max(...selfLines.map(l => measure(l, 13, 500)), 68);
+      extraRight = Math.max(extraRight, Math.ceil(38 + maxW + 10 - actorBoxMaxW / 2));
     }
   }
 
@@ -111,9 +111,9 @@ export function sequenceSvg(actors, messages, types, title) {
 
   // Prepare actor header boxes
   const actorHeaders = actorList.map((a, i) => {
-    const lines = wrapLines(a.label, actorBoxMaxW - 20, 13, 600);
-    const maxLineW = Math.max(...lines.map(l => measure(l, 13, 600)), 52);
-    const w = Math.min(actorBoxMaxW, Math.max(92, Math.ceil(maxLineW + 24)));
+    const lines = wrapLines(a.label, actorBoxMaxW - 16, 13.5, 600);
+    const maxLineW = Math.max(...lines.map(l => measure(l, 13.5, 600)), 48);
+    const w = Math.min(actorBoxMaxW, Math.max(76, Math.ceil(maxLineW + 20)));
     const h = Math.max(38, lines.length * 18 + 16);
     return { ...a, i, x: colX[i], w, h, lines };
   });
@@ -240,49 +240,47 @@ export function sequenceSvg(actors, messages, types, title) {
       const isSelf = fromI === toI;
 
       if (isSelf) {
-        const loopW = 34;
-        const availRight = totalWidth - (x1 + loopW + 18);
-        const maxSelfW = Math.max(130, Math.min(200, availRight));
-        const msgLines = wrapLines(text || actorName(message.from), maxSelfW, 12.5, 500);
-        const labelW = Math.max(...msgLines.map(l => measure(l, 12.5, 500)), 40);
-        const loopH = Math.max(28, msgLines.length * 17 + 8);
+        const loopW = 28;
+        const availRight = totalWidth - (x1 + loopW + 14);
+        const maxSelfW = Math.max(115, Math.min(165, availRight));
+        const msgLines = wrapLines(text || actorName(message.from), maxSelfW, 13, 500);
+        const labelW = Math.max(...msgLines.map(l => measure(l, 13, 500)), 40);
+        const loopH = Math.max(28, msgLines.length * 18 + 8);
         const topY = y + 4;
         const botY = topY + loopH;
-        const textX = x1 + loopW + 10;
-        const textStartY = topY + (loopH - (msgLines.length - 1) * 17) / 2 + 4;
+        const textX = x1 + loopW + 8;
+        const textStartY = topY + (loopH - (msgLines.length - 1) * 18) / 2 + 4.5;
 
         // Halo behind label to mask neighboring lifelines
-        const haloW = Math.min(labelW + 14, totalWidth - textX - 8);
-        const haloH = msgLines.length * 17 + 8;
+        const haloW = Math.min(labelW + 12, totalWidth - textX - 6);
+        const haloH = msgLines.length * 18 + 8;
         foregroundLayer.push(
           `<g class="seq-msg">` +
           `<path d="M ${x1} ${topY} H ${x1 + loopW - 6} Q ${x1 + loopW} ${topY} ${x1 + loopW} ${topY + 6} V ${botY - 6} Q ${x1 + loopW} ${botY} ${x1 + loopW - 6} ${botY} H ${x1 + 3}" fill="none" class="${isReply ? 'seq-line-reply' : 'seq-line-call'}" marker-end="url(#${isReply ? 'arrow-reply' : 'arrow-call'})"/>` +
-          `<circle cx="${x1}" cy="${topY}" r="9" class="seq-step-bg"/>` +
-          `<text x="${x1}" y="${topY + 3.5}" text-anchor="middle" class="seq-step-num">${stepNum}</text>` +
-          `<rect x="${textX - 5}" y="${topY + (loopH - haloH) / 2}" width="${haloW}" height="${haloH}" rx="4" class="seq-label-halo"/>` +
+          `<circle cx="${x1}" cy="${topY}" r="9.5" class="seq-step-bg"/>` +
+          `<text x="${x1}" y="${topY + 4}" text-anchor="middle" class="seq-step-num">${stepNum}</text>` +
+          `<rect x="${textX - 4}" y="${topY + (loopH - haloH) / 2}" width="${haloW}" height="${haloH}" rx="4" class="seq-label-halo"/>` +
           msgLines.map((line, i) =>
-            `<text x="${textX}" y="${textStartY + i * 17}" class="seq-msg-text">${escape(line)}</text>`
+            `<text x="${textX}" y="${textStartY + i * 18}" class="seq-msg-text">${escape(line)}</text>`
           ).join('') +
           `</g>`
         );
         y = botY + 22;
       } else {
         const span = Math.abs(x2 - x1);
-        const maxLabelW = Math.max(130, span - 24);
-        const msgLines = wrapLines(text, maxLabelW, 13, 500);
-        const lineH = 18;
+        const maxLabelW = Math.max(108, span - 16);
+        const msgLines = wrapLines(text, maxLabelW, 13.5, 500);
+        const lineH = 18.5;
         const textBlockH = msgLines.length * lineH;
-        const maxMeasured = Math.max(...msgLines.map(l => measure(l, 13, 500)), 30);
+        const maxMeasured = Math.max(...msgLines.map(l => measure(l, 13.5, 500)), 28);
         const midX = (x1 + x2) / 2;
         const arrowY = y + textBlockH + 8;
 
         // Keep label halo neatly centered without clipping outside canvas
-        const badgeGap = 22;
-        const totalLabelW = Math.min(span - 8, maxMeasured + badgeGap + 12);
-        const haloW = Math.max(maxMeasured + 16, 44);
+        const haloW = Math.max(maxMeasured + 14, 42);
         let haloX = midX - haloW / 2;
-        if (haloX < 14) haloX = 14;
-        if (haloX + haloW > totalWidth - 14) haloX = totalWidth - 14 - haloW;
+        if (haloX < 10) haloX = 10;
+        if (haloX + haloW > totalWidth - 10) haloX = totalWidth - 10 - haloW;
         const textCenterX = haloX + haloW / 2;
 
         const dir = x2 > x1 ? 1 : -1;
@@ -294,11 +292,11 @@ export function sequenceSvg(actors, messages, types, title) {
           `<g class="seq-msg">` +
           `<rect x="${haloX}" y="${y - 2}" width="${haloW}" height="${textBlockH + 4}" rx="4" class="seq-label-halo"/>` +
           msgLines.map((line, i) =>
-            `<text x="${textCenterX}" y="${y + 13 + i * lineH}" text-anchor="middle" class="seq-msg-text">${escape(line)}</text>`
+            `<text x="${textCenterX}" y="${y + 13.5 + i * lineH}" text-anchor="middle" class="seq-msg-text">${escape(line)}</text>`
           ).join('') +
           `<line x1="${lineStartX}" y1="${arrowY}" x2="${lineEndX}" y2="${arrowY}" class="${isReply ? 'seq-line-reply' : 'seq-line-call'}" marker-end="url(#${isReply ? 'arrow-reply' : 'arrow-call'})"/>` +
-          `<circle cx="${badgeX}" cy="${arrowY}" r="9" class="${isReply ? 'seq-step-bg-reply' : 'seq-step-bg'}"/>` +
-          `<text x="${badgeX}" y="${arrowY + 3.5}" text-anchor="middle" class="seq-step-num">${stepNum}</text>` +
+          `<circle cx="${badgeX}" cy="${arrowY}" r="9.5" class="${isReply ? 'seq-step-bg-reply' : 'seq-step-bg'}"/>` +
+          `<text x="${badgeX}" y="${arrowY + 4}" text-anchor="middle" class="seq-step-num">${stepNum}</text>` +
           `</g>`
         );
         y = arrowY + 24;
@@ -390,19 +388,19 @@ export function sequenceSvg(actors, messages, types, title) {
     .seq-title { font-size: 15px; font-weight: 700; fill: var(--ink); }
     .seq-lifeline { stroke: var(--lifeline); stroke-width: 1.5; stroke-dasharray: 5 5; }
     .seq-actor-box { fill: var(--afill); stroke: var(--astroke); stroke-width: 1.5; }
-    .seq-actor-text { font-size: 13px; font-weight: 600; fill: var(--aink); }
+    .seq-actor-text { font-size: 13.5px; font-weight: 600; fill: var(--aink); }
     .seq-line-call { stroke: var(--arrow); stroke-width: 1.75; }
     .seq-line-reply { stroke: var(--arrow-reply); stroke-width: 1.6; stroke-dasharray: 5 4; }
     .seq-arrow-call { fill: var(--arrow); }
     .seq-arrow-reply { fill: var(--arrow-reply); }
     .seq-step-bg { fill: var(--step-bg); }
     .seq-step-bg-reply { fill: var(--step-bg-reply); }
-    .seq-step-num { font-size: 10.5px; font-weight: 700; fill: var(--step-ink); }
+    .seq-step-num { font-size: 11px; font-weight: 700; fill: var(--step-ink); }
     .seq-label-halo { fill: var(--bg); opacity: 0.94; }
-    .seq-msg-text { font-size: 13px; font-weight: 500; fill: var(--ink); }
+    .seq-msg-text { font-size: 13.5px; font-weight: 500; fill: var(--ink); }
     .seq-note-box { fill: var(--note-bg); stroke: var(--note-border); stroke-width: 1.25; }
     .seq-note-accent { fill: var(--note-accent); }
-    .seq-note-text { font-size: 12.5px; font-weight: 500; fill: var(--note-ink); }
+    .seq-note-text { font-size: 13px; font-weight: 500; fill: var(--note-ink); }
     .seq-scope-box { fill: var(--scope-bg); stroke: var(--scope-border); stroke-width: 1.25; }
     .seq-scope-tab { fill: var(--scope-tab); }
     .seq-scope-tab-text { font-size: 10.5px; font-weight: 700; fill: var(--scope-tab-ink); letter-spacing: 0.04em; }
