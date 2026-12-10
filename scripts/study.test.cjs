@@ -10,13 +10,14 @@ const root = path.resolve(__dirname, '..');
 const web = path.join(root, 'apps/web');
 const output = mkdtempSync(path.join(tmpdir(), 'jobstudy-study-test-'));
 execFileSync(process.execPath, [path.join(web, 'node_modules/typescript/bin/tsc'),
-  path.join(web, 'lib/study.ts'), path.join(web, 'lib/reading.ts'), path.join(web, 'lib/starterPath.ts'), path.join(web, 'lib/home.ts'), '--outDir', output,
+  path.join(web, 'lib/study.ts'), path.join(web, 'lib/reading.ts'), path.join(web, 'lib/starterPath.ts'), path.join(web, 'lib/home.ts'), path.join(web, 'lib/deck.ts'), '--outDir', output,
   '--module', 'commonjs', '--target', 'ES2022', '--skipLibCheck', '--types', 'node',
   '--typeRoots', path.join(web, 'node_modules/@types')]);
-const { matchesSearch, matchesStudy, needsReview, readStudy, writeStorage, shuffleRank, parseChecklist } = require(path.join(output, 'study.js'));
+const { matchesSearch, matchesStudy, needsReview, readStudy, readDeckSummary, writeStorage, shuffleRank, parseChecklist } = require(path.join(output, 'study.js'));
 const { headings, sectionId, parseReadingPosition, readingOffset } = require(path.join(output, 'reading.js'));
 const { nextStarter, STARTER_LESSONS } = require(path.join(output, 'starterPath.js'));
 const { homeLearning, randomRecommendation } = require(path.join(output, 'home.js'));
+const { buildCardDeck, buildStarterDeck, parseDeckProgress, resolveInitialStepIndex, deckProgressKey } = require(path.join(output, 'deck.js'));
 after(() => rmSync(output, { recursive: true, force: true }));
 
 test('검색은 제목·태그·요약, 대소문자와 공백 분리 검색어를 지원한다', () => {
@@ -382,4 +383,81 @@ test('읽는 위치 저장은 기존 키를 유지하며 학습 기록 갱신 �
     assert.equal(writeStorage('jobStudy::done::id', 'today'), true);
     assert.equal(events, 1);
   } finally { global.localStorage = oldStorage; global.window = oldWindow; }
+});
+
+test('133개 실제 마크다운 카드는 스텝 덱으로 빈 스텝·중복 ID 없이 분해되고 질문이 인터리빙된다', () => {
+  const contentDirectory = path.join(root, 'apps/api/src/main/resources/content');
+  const files = readdirSync(contentDirectory).filter(name => name.endsWith('.md')).sort();
+  assert.equal(files.length, 133);
+  let splitLongSections = 0;
+  for (const file of files) {
+    const raw = readFileSync(path.join(contentDirectory, file), 'utf8');
+    const parts = raw.split('---');
+    const fm = parts[1];
+    const body = parts.slice(2).join('---').trim();
+    const questions = fm.split('questions:\n')[1].trim().split('\n')
+      .map((line, i) => ({ id: `q-${i}`, question: JSON.parse(line.trim().slice(2)), displayOrder: i }));
+    const deck = buildCardDeck(body, questions, file);
+    assert.ok(deck.conceptCount >= 2, `${file}: conceptCount=${deck.conceptCount}`);
+    assert.equal(deck.questionCount, 3, file);
+    assert.equal(deck.steps.at(-1).kind, 'summary', file);
+    const ids = deck.steps.map(s => s.id);
+    assert.equal(new Set(ids).size, ids.length, `중복 step id: ${file}`);
+    for (const step of deck.steps) {
+      if (step.kind === 'concept') {
+        assert.ok(step.md.trim().length > 0, `빈 개념 스텝: ${file} ${step.title}`);
+        if (step.parentTitle) splitLongSections++;
+      }
+    }
+    // 개념이 3개 이상이면 첫 번째 질문은 마지막 개념 전에 인터리빙돼야 한다
+    if (deck.conceptCount >= 3) {
+      const firstQ = deck.steps.findIndex(s => s.kind === 'question');
+      const lastC = deck.steps.map(s => s.kind).lastIndexOf('concept');
+      assert.ok(firstQ > 0 && firstQ < lastC, `질문 인터리빙 실패: ${file} firstQ=${firstQ} lastC=${lastC}`);
+    }
+  }
+  assert.ok(splitLongSections >= 10, `긴 섹션 분할 동작 확인: ${splitLongSections}`);
+});
+
+test('스텝 덱 진행 상태 파싱·복원 및 레거시 위치 호환성이 안전하게 동작한다', () => {
+  const starterDeck = buildStarterDeck(STARTER_LESSONS[0]);
+  assert.deepEqual(starterDeck.steps.map(s => s.kind), ['starter-concept', 'starter-question', 'summary']);
+
+  const deck = buildCardDeck(
+    '## 1. 첫째\n내용1\n## 2. 둘째\n내용2\n## 3. 셋째\n내용3\n',
+    [
+      { id: 'q1', question: 'Q1?', displayOrder: 0 },
+      { id: 'q2', question: 'Q2?', displayOrder: 1 },
+    ],
+    '테스트',
+  );
+  // C=3, Q=2 -> C1, C2, Q1, C3, Q2, Summary
+  assert.deepEqual(deck.steps.map(s => s.kind), ['concept', 'concept', 'question', 'concept', 'question', 'summary']);
+
+  const saved = {
+    stepId: deck.steps[2].id,
+    stepIndex: 2,
+    totalSteps: deck.steps.length,
+    completedIds: [deck.steps[0].id, deck.steps[1].id],
+    confusedIds: [deck.steps[1].id],
+    viewMode: 'step',
+    starterDeep: false,
+  };
+  assert.deepEqual(parseDeckProgress(JSON.stringify(saved)), saved);
+  assert.equal(parseDeckProgress('{invalid'), null);
+  assert.equal(parseDeckProgress('{"stepId":"","stepIndex":0,"totalSteps":3}'), null);
+  assert.equal(resolveInitialStepIndex(deck.steps, saved, null), 2);
+  assert.equal(resolveInitialStepIndex(deck.steps, null, 'complete'), 5);
+  assert.equal(resolveInitialStepIndex(deck.steps, null, 'questions'), 2);
+  assert.equal(resolveInitialStepIndex(deck.steps, null, sectionId('2. 둘째')), 1);
+
+  const oldStorage = global.localStorage;
+  const map = new Map([[deckProgressKey('c1'), JSON.stringify(saved)]]);
+  global.localStorage = { getItem: (k) => map.get(k) ?? null };
+  try {
+    assert.deepEqual(readDeckSummary('c1'), { stepIndex: 2, totalSteps: 6, completedCount: 2, confusedCount: 1 });
+    assert.equal(readDeckSummary('missing'), undefined);
+  } finally {
+    global.localStorage = oldStorage;
+  }
 });

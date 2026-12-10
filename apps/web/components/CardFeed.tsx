@@ -12,7 +12,7 @@ import {
   AREA_LABELS, MODE_LABELS, MODE_GUIDES, DIFFICULTY_LABELS, stripMd,
 } from "@/lib/api";
 import {
-  matchesSearch, matchesStudy, needsReview, readStudy, shuffleRank, STUDY_LABELS,
+  DeckSummary, matchesSearch, matchesStudy, needsReview, readDeckSummary, readStudy, shuffleRank, STUDY_LABELS,
   StudyFilter, StudyRecord,
 } from "@/lib/study";
 import DifficultyDots from "@/components/DifficultyDots";
@@ -27,6 +27,7 @@ export default function CardFeed({ initial, area, mode, difficulty, view = "expl
   const searchString = searchParams.toString();
   const [items, setItems] = useState<CardSummary[]>(initial.items);
   const [records, setRecords] = useState<Record<string, StudyRecord>>({});
+  const [decks, setDecks] = useState<Record<string, DeckSummary | undefined>>({});
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<StudyFilter>("all");
   const [seed, setSeed] = useState<number | null>(null);
@@ -79,7 +80,10 @@ export default function CardFeed({ initial, area, mode, difficulty, view = "expl
   }, [area, mode, difficulty, retry]);
 
   useEffect(() => {
-    function refresh() { setRecords(Object.fromEntries(items.map((card) => [card.id, readStudy(card.id)]))); }
+    function refresh() {
+      setRecords(Object.fromEntries(items.map((card) => [card.id, readStudy(card.id)])));
+      setDecks(Object.fromEntries(items.map((card) => [card.id, readDeckSummary(card.id)])));
+    }
     refresh();
     window.addEventListener("study-change", refresh);
     window.addEventListener("storage", refresh);
@@ -153,6 +157,7 @@ export default function CardFeed({ initial, area, mode, difficulty, view = "expl
         <HomeDashboard
           cards={items}
           records={records}
+          decks={decks}
           ready={ready}
           loading={loading}
           error={error}
@@ -313,10 +318,14 @@ export default function CardFeed({ initial, area, mode, difficulty, view = "expl
         <div className="feed" aria-busy={loading || !ready}>
           {(ready ? filtered : view === "review" ? [] : items).slice(0, visible).map((c) => {
             const record = records[c.id] ?? {};
+            const deck = decks[c.id];
             const isRead = !!record.read;
             const isDone = !!record.done;
             const review = needsReview(record);
             const studyState = isDone ? "complete" : isRead ? "reading" : "new";
+            const deckPercent = deck && deck.totalSteps > 1
+              ? Math.min(100, Math.round(((deck.completedCount + (isDone ? 1 : 0)) / deck.totalSteps) * 100))
+              : 0;
             return (
               <Link
                 key={c.id}
@@ -333,6 +342,15 @@ export default function CardFeed({ initial, area, mode, difficulty, view = "expl
                 <h2>{c.title}</h2>
                 {c.summary && stripMd(c.summary) !== c.title && <p className="summary">{stripMd(c.summary)}</p>}
                 <p className="learning-cue"><span>학습 초점</span>{MODE_GUIDES[c.mode]}</p>
+                {deck && !isDone && (
+                  <div className="card-deck-progress" aria-label={`스텝 진행 ${deck.stepIndex + 1}/${deck.totalSteps}`}>
+                    <div className="card-deck-bar"><span style={{ width: `${Math.max(8, deckPercent)}%` }} /></div>
+                    <span>
+                      {deck.stepIndex + 1}/{deck.totalSteps} 스텝
+                      {deck.confusedCount > 0 ? ` · 헷갈림 ${deck.confusedCount}` : ""}
+                    </span>
+                  </div>
+                )}
                 {c.tags.length > 0 && (
                   <div className="tags">
                     {c.tags.slice(0, 4).map((tag) => <span key={tag} className="tag">#{tag}</span>)}

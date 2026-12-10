@@ -1,8 +1,25 @@
 import type { CardSummary } from "./api";
+import { deckProgressKey, parseDeckProgress } from "./deck";
 
 export type Mastery = "review" | "hint" | "confident";
 export type StudyFilter = "all" | "new" | "reading" | "complete" | "review";
 export interface StudyRecord { read?: string; done?: string; mastery?: Mastery }
+export interface DeckSummary {
+  stepIndex: number;
+  totalSteps: number;
+  completedCount: number;
+  confusedCount: number;
+}
+export function readDeckSummary(id: string): DeckSummary | undefined {
+  const parsed = parseDeckProgress(readStorage(deckProgressKey(id)));
+  if (!parsed || parsed.totalSteps < 1) return undefined;
+  return {
+    stepIndex: parsed.stepIndex,
+    totalSteps: parsed.totalSteps,
+    completedCount: Math.min(parsed.totalSteps, parsed.completedIds.length),
+    confusedCount: parsed.confusedIds.length,
+  };
+}
 export const masteryKey = (id: string) => `jobStudy::mastery::${id}`;
 export const STUDY_LABELS: Record<StudyFilter, string> = {
   all: "전체", new: "미학습", reading: "학습 중", complete: "완료", review: "복습 필요",

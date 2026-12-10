@@ -11,7 +11,7 @@ import { AREA_LABELS, stripMd, type CardSummary, type TopicArea } from "@/lib/ap
 import { AreaIcon } from "@/lib/design";
 import { homeLearning, randomRecommendation } from "@/lib/home";
 import { STARTER_LESSONS } from "@/lib/starterPath";
-import type { StudyRecord } from "@/lib/study";
+import type { DeckSummary, StudyRecord } from "@/lib/study";
 
 const TOPIC_HINTS: Record<TopicArea, string> = {
   SYSTEM_DESIGN: "분산 시스템 · 확장성 · 일관성",
@@ -24,8 +24,9 @@ const TOPIC_HINTS: Record<TopicArea, string> = {
   AI: "LLM · RAG · 평가 · 에이전트",
 };
 
-export default function HomeDashboard({ cards, records, ready, loading, error, cardHref, rememberPosition }: {
-  cards: CardSummary[]; records: Record<string, StudyRecord>; ready: boolean; loading: boolean; error: boolean;
+export default function HomeDashboard({ cards, records, decks = {}, ready, loading, error, cardHref, rememberPosition }: {
+  cards: CardSummary[]; records: Record<string, StudyRecord>; decks?: Record<string, DeckSummary | undefined>;
+  ready: boolean; loading: boolean; error: boolean;
   cardHref: (id: string) => string; rememberPosition: () => void;
 }) {
   const state = homeLearning(cards, records);
@@ -42,6 +43,7 @@ export default function HomeDashboard({ cards, records, ready, loading, error, c
 
   function lessonCard(card: CardSummary, label?: string) {
     const record = records[card.id] ?? {};
+    const deck = decks[card.id];
     const review = record.mastery === "review" || record.mastery === "hint";
     const starterLesson = label ? STARTER_LESSONS.find(lesson => lesson.slug === card.slug) : undefined;
     const summary = starterLesson?.takeaway ?? (card.summary ? stripMd(card.summary) : "");
@@ -56,6 +58,14 @@ export default function HomeDashboard({ cards, records, ready, loading, error, c
           </div>
           <h3>{starterLesson?.label ?? card.title}</h3>
           {summary && summary !== card.title && <p>{summary}</p>}
+          {deck && !record.done && (
+            <div className="card-deck-progress">
+              <div className="card-deck-bar">
+                <span style={{ width: `${Math.max(8, Math.round((deck.completedCount / Math.max(1, deck.totalSteps)) * 100))}%` }} />
+              </div>
+              <span>{deck.stepIndex + 1}/{deck.totalSteps} 스텝</span>
+            </div>
+          )}
           <div className="home-lesson-bottom">
             <span>{review || record.done ? "다시 학습하기" : record.read ? "이어서 학습하기" : "학습 시작하기"}</span>
             <span aria-hidden="true">↗</span>
@@ -74,6 +84,7 @@ export default function HomeDashboard({ cards, records, ready, loading, error, c
     ? state.primary
     : undefined;
   const primaryStarter = STARTER_LESSONS.find(lesson => lesson.slug === primary?.slug);
+  const primaryDeck = primary ? decks[primary.id] : undefined;
   const primaryHref = primary ? `${cardHref(primary.id)}${state.action === "continue" ? "#resume" : ""}` : "/?view=explore";
   const primaryLabel = !primary
     ? "전체 카드 보기"
@@ -120,7 +131,11 @@ export default function HomeDashboard({ cards, records, ready, loading, error, c
                   : "이전에 읽던 카드와 복습 기록을 확인합니다."}
           </p>
           <div className="home-focus-footer">
-            <span>읽기 <b aria-hidden="true">→</b> 떠올리기 <b aria-hidden="true">→</b> 마무리</span>
+            <span>
+              {primaryDeck && state.action === "continue"
+                ? `${primaryDeck.stepIndex + 1}/${primaryDeck.totalSteps} 스텝 진행 중${primaryDeck.confusedCount > 0 ? ` · 헷갈림 ${primaryDeck.confusedCount}` : ""}`
+                : <>스텝 읽기 <b aria-hidden="true">→</b> 중간 확인 <b aria-hidden="true">→</b> 마무리</>}
+            </span>
             <Button
               as={Link}
               href={primaryHref}

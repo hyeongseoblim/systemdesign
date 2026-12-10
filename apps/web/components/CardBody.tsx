@@ -5,8 +5,9 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkCjkFriendly from "remark-cjk-friendly";
 import rehypeHighlight from "rehype-highlight";
+import { stripTrailingQnaSection } from "@/lib/deck";
 import { sectionId } from "@/lib/reading";
-import type { ReactNode } from "react";
+import { Children, isValidElement, type ReactNode } from "react";
 
 type HtmlNode = { type?: string; tagName?: string; value?: string; children?: HtmlNode[]; properties?: Record<string, unknown> };
 function nodeText(node: HtmlNode): string {
@@ -52,13 +53,31 @@ function calloutKind(children: ReactNode): string | undefined {
   return undefined;
 }
 
-/** 본문 끝의 보일러플레이트 "이해도 확인" 섹션 제거 — 질문 UI가 별도로 렌더됨 */
-function stripTrailingQnaSection(md: string): string {
-  return md.replace(/\n#{2,3}\s*(?:\d+\.\s*)?이해도 확인[^\n]*\n[\s\S]*$/, "\n");
+const CALLOUT_FALLBACK_TITLES: Record<string, string> = {
+  interview: "면접 포인트 확인하기",
+  warn: "실무 함정 확인하기",
+  tip: "핵심 팁 확인하기",
+};
+
+function splitCalloutContent(children: ReactNode, kind: string): { summary: string; body: ReactNode } {
+  const items = Children.toArray(children).filter((child) => !(typeof child === "string" && child.trim() === ""));
+  if (items.length >= 2 && isValidElement(items[0])) {
+    const firstText = flatText(items[0]).trim();
+    if (firstText.length > 0 && firstText.length <= 90) {
+      return { summary: firstText, body: items.slice(1) };
+    }
+  }
+  return { summary: CALLOUT_FALLBACK_TITLES[kind] ?? "핵심 포인트 확인하기", body: items };
 }
 
 /** 마크다운 본문 렌더 — 코드 하이라이팅 · Callout · 표 래핑 · Mermaid */
-export default function CardBody({ md: rawMd }: { md: string }) {
+export default function CardBody({
+  md: rawMd,
+  collapsibleCallouts = false,
+}: {
+  md: string;
+  collapsibleCallouts?: boolean;
+}) {
   const md = stripTrailingQnaSection(rawMd);
   return (
     <div className="content">
@@ -92,8 +111,21 @@ export default function CardBody({ md: rawMd }: { md: string }) {
             );
           },
           blockquote({ children, ...props }) {
+            const kind = calloutKind(children);
+            if (collapsibleCallouts && kind) {
+              const { summary, body } = splitCalloutContent(children, kind);
+              return (
+                <details className="step-callout" data-co={kind}>
+                  <summary className="step-callout-trigger">
+                    <span className="step-callout-title">{summary}</span>
+                    <span className="step-callout-hint" aria-hidden="true">탭해서 확인</span>
+                  </summary>
+                  <div className="step-callout-body">{body}</div>
+                </details>
+              );
+            }
             return (
-              <blockquote data-co={calloutKind(children)} {...props}>
+              <blockquote data-co={kind} {...props}>
                 {children}
               </blockquote>
             );

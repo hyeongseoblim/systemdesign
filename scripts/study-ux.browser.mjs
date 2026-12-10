@@ -24,7 +24,7 @@ const results = [];
 function record(result) { results.push(result); console.log("PASS", result.flow, result.width ?? ""); }
 async function page(width = 390) { const context = await browser.newContext({ viewport: { width, height: 844 } }); return { context, page: await context.newPage() }; }
 async function home(p) { await p.goto(base); await expect(p.locator('.home-focus')).toHaveAttribute('aria-busy', 'false'); }
-async function at(p, card) { await p.goto(`${base}/cards/${card.id}`); await expect(p.locator('.recall-input textarea').first()).toBeVisible(); }
+async function at(p, card) { await p.goto(`${base}/cards/${card.id}`); await expect(p.locator('.deck-seg-bar')).toBeVisible(); }
 try {
   // Starting point is visible in the first mobile screen, with an accessible tap target.
   for (const width of [320, 390, 768, 1280]) {
@@ -57,7 +57,8 @@ try {
       await expect(p.getByRole('searchbox', { name: '배우고 싶은 주제 찾기' })).toBeFocused();
       await start.focus();
       await p.keyboard.press('Enter');
-      await expect(p.getByRole('textbox', { name: '떠올린 답변', exact: true })).toBeVisible();
+      await expect(p.locator('.deck-seg-bar')).toBeVisible();
+      await expect(p.locator('.starter-takeaway')).toBeVisible();
       record({ flow: 'start-with-catalog-pending-via-keyboard', passed: true });
     } finally {
       releaseCatalog();
@@ -75,74 +76,100 @@ try {
     record({ flow: 'catalog-failure-and-retry', passed: true }); await context.close();
   }
   {
+    // Starter card step-deck: step 1 concept -> step 2 recall (persist across reload) -> step 3 summary -> complete -> next starter
     const { context, page: p } = await page(); await home(p); await p.locator('.home-focus-cta').click();
+    await expect(p.locator('.starter-takeaway')).toBeVisible();
+    await p.locator('.deck-dock-primary').click();
     const input = p.getByRole('textbox', { name: '떠올린 답변', exact: true });
+    await expect(input).toBeVisible();
     await input.fill('주문 한 건은 GET /orders/{id}로 조회한다.');
-    await p.reload(); await expect(input).toHaveValue('주문 한 건은 GET /orders/{id}로 조회한다.');
+    await p.reload();
+    await expect(input).toHaveValue('주문 한 건은 GET /orders/{id}로 조회한다.');
     await p.getByText('예시 답과 비교하기', { exact: true }).click(); await expect(p.locator('.quick-answer')).toBeVisible();
+    await p.locator('.deck-dock-primary').click();
     await p.getByRole('button', { name: '복습에 저장', exact: true }).click();
     assert.equal(await p.evaluate(id => localStorage.getItem(`jobStudy::mastery::${id}`), starter.id), 'review');
     await p.getByRole('button', { name: '✓ 복습에 저장됨 · 해제', exact: true }).click();
     assert.equal(await p.evaluate(id => localStorage.getItem(`jobStudy::mastery::${id}`), starter.id), null);
-    await p.getByRole('button', { name: '학습 완료로 표시', exact: true }).click();
+    await p.getByRole('button', { name: '학습 완료로 표시', exact: true }).first().click();
     assert.ok(await p.evaluate(id => localStorage.getItem(`jobStudy::done::${id}`), starter.id));
     const returnStarted = Date.now();
     await p.locator('.completion-next').getByRole('link', { name: '다음 학습 고르기 →', exact: true }).click();
     await expect(p.locator('.home-focus')).toHaveAttribute('aria-busy', 'false');
     await expect(p.locator('.home-focus-cta')).toHaveAttribute('href', new RegExp(nextStarter.id));
-    record({ flow: 'starter-recall-save-complete-next', passed: true, returnReadyMs: Date.now() - returnStarted }); await context.close();
+    record({ flow: 'starter-step-deck-save-complete-next', passed: true, returnReadyMs: Date.now() - returnStarted }); await context.close();
   }
   {
+    // Regular card step-deck: tap-to-reveal callout, confused marking, interleaved recall question + checklist, summary review, home resume progress
     const { context, page: p } = await page(); await p.goto(base + '/manifest.webmanifest');
     await p.evaluate(({ card, question }) => localStorage.setItem(`jobStudy::ans::${card}::${question}`, '이전에 저장한 답변'), { card: regular.id, question: details.questions[0].id });
-    await at(p, regular); await expect(p.getByRole('textbox', { name: 'Q2 답변', exact: true })).toBeVisible();
-    await p.getByRole('button', { name: /질문 1/ }).click(); const input = p.getByRole('textbox', { name: 'Q1 답변', exact: true });
-    await expect(input).toHaveValue('이전에 저장한 답변'); await input.fill('MVCC의 문장별 스냅샷과 트랜잭션 경계를 구분한다.');
-    await p.getByText('내 답과 점검 기준 비교하기', { exact: true }).click(); const checkbox = p.locator('.guide-checklist input').first(); await checkbox.check();
-    await p.getByRole('button', { name: '다음 질문 →', exact: true }).click(); await p.getByRole('textbox', { name: 'Q2 답변', exact: true }).fill('DB 커밋과 외부 호출은 원자적으로 묶이지 않아 Outbox가 필요하다.');
-    await p.reload(); await expect(p.getByRole('textbox', { name: 'Q2 답변', exact: true })).toHaveValue('DB 커밋과 외부 호출은 원자적으로 묶이지 않아 Outbox가 필요하다.');
-    await p.getByRole('button', { name: /질문 1/ }).click(); await expect(input).toHaveValue('MVCC의 문장별 스냅샷과 트랜잭션 경계를 구분한다.');
-    await p.getByText('내 답과 점검 기준 비교하기', { exact: true }).click(); await expect(checkbox).toBeChecked();
-    await p.getByRole('button', { name: /질문 3/ }).click(); await expect(p.locator('.qtext code').first()).toBeVisible();
+    await at(p, regular);
+    // Step 1: check tap-to-reveal callout if present, mark step 1 confused and advance
+    const callout = p.locator('.step-callout').first();
+    if (await callout.count()) {
+      assert.equal(await callout.getAttribute('open'), null, 'callout starts collapsed in step mode');
+      await callout.locator('summary').click();
+      await expect(callout).toHaveAttribute('open', '');
+    }
+    await p.screenshot({ path: `${output}/step-concept-390.png` });
+    await p.locator('.deck-dock-confused').click();
+    await expect(p.locator('.deck-seg').first()).toHaveClass(/is-confused/);
+
+    // Advance until interleaved Q1 appears
+    for (let guard = 0; guard < 12; guard++) {
+      if (await p.getByRole('textbox', { name: 'Q1 답변', exact: true }).isVisible()) break;
+      await p.locator('.deck-dock-primary').click();
+    }
+    const q1Input = p.getByRole('textbox', { name: 'Q1 답변', exact: true });
+    await expect(q1Input).toHaveValue('이전에 저장한 답변');
+    await q1Input.fill('MVCC의 문장별 스냅샷과 트랜잭션 경계를 구분한다.');
     assert.ok(!(await p.locator('.qtext').innerText()).includes('`'));
-    await p.locator('.recall-navigation').getByRole('link').click();
-    await p.getByRole('button', { name: '힌트가 있으면 설명 가능', exact: true }).click(); await p.getByRole('button', { name: '학습 완료로 표시', exact: true }).click();
+    await p.getByText(/내 답과 점검 기준 비교하기/).click();
+    const checkbox = p.locator('.guide-checklist input').first();
+    await checkbox.check();
+    await p.screenshot({ path: `${output}/step-recall-390.png` });
+
+    // Return home mid-card and verify step progress & direct step resume
+    await home(p);
+    await expect(p.locator('.home-focus-footer')).toContainText(/스텝 진행 중/);
+    await p.locator('.home-focus-cta').click();
+    await expect(q1Input).toHaveValue('MVCC의 문장별 스냅샷과 트랜잭션 경계를 구분한다.');
+    await p.getByText(/내 답과 점검 기준 비교하기/).click();
+    await expect(checkbox).toBeChecked();
+
+    // Open step drawer and jump to summary step
+    await p.locator('.deck-map-toggle').click();
+    await expect(p.locator('#deck-step-drawer')).toBeVisible();
+    await p.locator('.deck-drawer-item').last().click();
+    await expect(p.locator('.deck-confused-chip').first()).toBeVisible();
+
+    await p.getByRole('button', { name: '힌트가 있으면 설명 가능', exact: true }).click();
+    await p.locator('.deck-summary-card').getByRole('button', { name: '학습 완료로 표시', exact: true }).click();
     await p.locator('.completion-next').getByRole('link', { name: '내 복습 목록', exact: true }).click();
     const review = p.locator('.feed a.card').filter({ has: p.getByRole('heading', { name: regular.title, exact: true }) });
     await expect(review).toBeVisible(); await review.click(); await expect(p.locator('a.back')).toHaveAttribute('href', /view=review/);
-    await p.locator('#questions').scrollIntoViewIfNeeded(); await expect(p.locator('.dock-primary')).toContainText('이해도 기록'); await p.screenshot({ path: `${output}/recall-after.png` });
-    record({ flow: 'legacy-answer-checklist-question-resume-review-return', passed: true }); await context.close();
+    record({ flow: 'step-deck-interleaved-recall-confused-resume-review', passed: true }); await context.close();
   }
   {
+    // Mode toggle to Full View preserves scrollable reading progress & switches back cleanly to Step Mode
     const { context, page: p } = await page(); await at(p, regular);
-    const y = await p.locator('.diagram-image').first().evaluate(el => {
-      const y = el.getBoundingClientRect().top + scrollY + Math.min(650, el.clientHeight / 2);
-      scrollTo({ top: y, behavior: 'instant' }); return y;
-    });
-    await expect.poll(() => p.evaluate(id => JSON.parse(localStorage.getItem(`jobStudy::position-offset::${id}`) || 'null')?.offset || 0, regular.id)).toBeGreaterThan(500);
-    await home(p); await expect(p.locator('.home-focus-cta')).toHaveAttribute('href', /#resume$/); await p.locator('.home-focus-cta').click();
-    await expect.poll(() => p.evaluate(() => Math.round(scrollY))).toBeGreaterThan(y - 80);
-    assert.ok(Math.abs((await p.evaluate(() => scrollY)) - y) < 80);
-    record({ flow: 'long-diagram-position-direct-home-resume', y, restored: await p.evaluate(() => scrollY) }); await context.close();
+    await p.locator('.deck-dock-primary').click(); // move to step 2
+    await p.getByRole('tab', { name: '전체 보기', exact: true }).click();
+    await expect(p.locator('.deck-full-view')).toBeVisible();
+    await expect(p.locator('#questions')).toBeVisible();
+    await p.locator('#questions').scrollIntoViewIfNeeded();
+    await expect(p.locator('.dock-primary')).toContainText('이해도 기록');
+    await p.getByRole('tab', { name: '스텝 학습', exact: true }).click();
+    await expect(p.locator('.deck-seg').nth(1)).toHaveClass(/is-current/);
+    record({ flow: 'step-and-full-view-mode-switch', passed: true }); await context.close();
   }
   {
-    const { context, page: p } = await page(); await at(p, starter);
-    await p.locator('.starter-deep-dive > summary').click();
-    const target = await p.locator('.content h2[id]').first().getAttribute('id');
-    await p.evaluate(id => scrollTo({ top: document.getElementById(id).getBoundingClientRect().top + scrollY + 260, behavior: 'instant' }), target);
-    await expect.poll(() => p.evaluate(id => localStorage.getItem(`jobStudy::position::${id}`), starter.id)).toBe(target);
-    await home(p); await p.locator('.home-focus-cta').click();
-    await expect(p.locator('.starter-deep-dive')).toHaveAttribute('open', '');
-    await expect.poll(() => p.evaluate(() => scrollY)).toBeGreaterThan(1000);
-    record({ flow: 'resume-opens-collapsed-deep-reading', passed: true }); await context.close();
-  }
-  {
-    const { context, page: p } = await page(); await at(p, regular);
-    const target = await p.locator('.content h2[id]').first().getAttribute('id');
-    await p.evaluate(({ id, target }) => { localStorage.setItem(`jobStudy::position::${id}`, target); localStorage.removeItem(`jobStudy::position-offset::${id}`); }, { id: regular.id, target });
-    await p.reload(); await p.getByRole('button', { name: '이어서 읽기 ↓', exact: true }).click();
-    await expect.poll(() => p.evaluate(id => Math.abs(document.getElementById(id).getBoundingClientRect().top - 96), target)).toBeLessThan(20);
-    record({ flow: 'legacy-heading-position-resume', passed: true }); await context.close();
+    // Legacy heading position key maps to corresponding step automatically
+    const { context, page: p } = await page(); await p.goto(base + '/manifest.webmanifest');
+    await p.evaluate(({ id }) => { localStorage.setItem(`jobStudy::position::${id}`, 'complete'); }, { id: regular.id });
+    await at(p, regular);
+    await expect(p.locator('.deck-summary-card')).toBeVisible();
+    record({ flow: 'legacy-position-maps-to-step', passed: true }); await context.close();
   }
   {
     const { context, page: p } = await page();
@@ -155,16 +182,24 @@ try {
   {
     const { context, page: p } = await page();
     await context.addInitScript(() => { Storage.prototype.setItem = function () { throw new DOMException('blocked', 'QuotaExceededError'); }; });
-    await at(p, starter); const input = p.getByRole('textbox', { name: '떠올린 답변', exact: true }); await input.fill('저장 실패 시에도 화면의 답변은 유지한다.');
-    await expect(p.locator('.quick-question .recall-save')).toContainText('저장하지 못했어요'); await expect(input).toHaveValue('저장 실패 시에도 화면의 답변은 유지한다.');
+    await at(p, starter);
+    await p.locator('.deck-dock-primary').click();
+    const input = p.getByRole('textbox', { name: '떠올린 답변', exact: true });
+    await input.fill('저장 실패 시에도 화면의 답변은 유지한다.');
+    await expect(p.locator('.recall-save')).toContainText('저장하지 못했어요');
+    await expect(input).toHaveValue('저장 실패 시에도 화면의 답변은 유지한다.');
     record({ flow: 'storage-failure-keeps-draft-with-error', passed: true }); await context.close();
   }
   {
     const { context, page: p } = await page(320); await at(p, regular); await p.emulateMedia({ colorScheme: 'dark' }); await p.reload();
-    await p.locator('#questions').scrollIntoViewIfNeeded(); await expect(p.locator('.recall-input textarea')).toBeVisible();
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
+    // Jump to Q1 via drawer
+    await p.locator('.deck-map-toggle').click();
+    await p.locator('.deck-drawer-item').filter({ hasText: '기억에서 꺼내보기 (1/' }).click();
+    await expect(p.locator('.recall-input textarea')).toBeVisible();
     const font = await p.locator('.recall-input textarea').evaluate(el => getComputedStyle(el).fontSize); assert.equal(font, '16px');
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
-    await p.screenshot({ path: `${output}/recall-dark-320.png` }); results.push({ flow: 'dark-small-mobile-recall', passed: true }); await context.close();
+    await p.screenshot({ path: `${output}/recall-dark-320.png` }); record({ flow: 'dark-small-mobile-step-recall', passed: true }); await context.close();
   }
   for (const width of [320, 1280]) {
     const { context, page: p } = await page(width);
@@ -217,9 +252,10 @@ try {
       await p.goto(base);
       await p.getByRole('link', { name: title, exact: true }).click();
       await expect(card).toHaveText(title);
+      await p.locator('.deck-dock-primary').click();
       const input = p.getByRole('textbox', { name: '떠올린 답변', exact: true });
       await input.fill('오프라인에서 작성한 답변');
-      await expect(p.locator('.quick-question .recall-save')).toContainText('저장됨');
+      await expect(p.locator('.recall-save')).toContainText('저장됨');
       await p.reload();
       await expect(input).toHaveValue('오프라인에서 작성한 답변');
       record({ flow: 'save-open-and-answer-offline-after-client-navigation', passed: true });
