@@ -2,7 +2,7 @@ const PREFIX = "study-with-job-";
 const PAGES = PREFIX + "pages-v3";
 const ASSETS = PREFIX + "assets-v3";
 const OFFLINE = "/offline.html";
-const SPLASH_MASCOT = "/splash-mascot.webp";
+const SPLASH_MASCOT = "/splash-mascot.webp?v=2";
 const PAGE_LIMIT = 20;
 const ASSET_LIMIT = 120;
 
@@ -76,7 +76,7 @@ self.addEventListener("fetch", (event) => {
   } else if (
     url.pathname.startsWith("/_next/static/")
     || url.pathname.startsWith("/diagrams/")
-    || url.pathname === SPLASH_MASCOT
+    || url.pathname === "/splash-mascot.webp"
   ) {
     event.respondWith(readAsset(request));
   }

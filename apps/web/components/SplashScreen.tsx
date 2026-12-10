@@ -116,9 +116,9 @@ export default function SplashScreen() {
           <span className="app-splash-float app-splash-float-b">✦</span>
           <img
             className="app-splash-mascot"
-            src="/splash-mascot.webp"
+            src="/splash-mascot.webp?v=2"
             alt=""
-            width={606}
+            width={633}
             height={640}
             decoding="sync"
             fetchPriority="high"

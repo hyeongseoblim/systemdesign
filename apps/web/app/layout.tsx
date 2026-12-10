@@ -41,7 +41,7 @@ export default function RootLayout({
     <html lang="ko" suppressHydrationWarning>
       <head>
         <link rel="manifest" href="/manifest.webmanifest" />
-        <link rel="preload" as="image" href="/splash-mascot.webp" type="image/webp" />
+        <link rel="preload" as="image" href="/splash-mascot.webp?v=2" type="image/webp" />
         <script
           dangerouslySetInnerHTML={{
             __html: `try{if(sessionStorage.getItem("jobStudy::splashSeen")==="1"){document.documentElement.dataset.splash="skip";}}catch(e){}`,

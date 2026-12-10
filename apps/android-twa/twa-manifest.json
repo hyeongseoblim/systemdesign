@@ -20,8 +20,8 @@
     "path": "/Users/hs/.config/jobstudy/android-twa-release.jks",
     "alias": "jobstudy-pwa"
   },
-  "appVersionName": "1.1.0",
-  "appVersionCode": 3,
+  "appVersionName": "1.2.0",
+  "appVersionCode": 4,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://jobstudy-eta.vercel.app/manifest.webmanifest",
@@ -43,5 +43,5 @@
   "fileHandlers": [],
   "launchHandlerClientMode": "",
   "displayOverride": [],
-  "appVersion": "1.1.0"
+  "appVersion": "1.2.0"
 }
