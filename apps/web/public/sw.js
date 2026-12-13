@@ -1,6 +1,6 @@
 const PREFIX = "study-with-job-";
-const PAGES = PREFIX + "pages-v4";
-const ASSETS = PREFIX + "assets-v4";
+const PAGES = PREFIX + "pages-v5";
+const ASSETS = PREFIX + "assets-v5";
 const OFFLINE = "/offline.html";
 const SPLASH_MASCOT = "/splash-mascot.webp?v=2";
 const PAGE_LIMIT = 20;

@@ -1,8 +1,10 @@
 import { getCard, CardFetchError, AREA_LABELS, MODE_LABELS, stripMd } from "@/lib/api";
 import { headings } from "@/lib/reading";
 import answerGuides from "@/content/answer-guides.json";
+import quizBankRaw from "@/content/quizzes.json";
 import { DetailHero, DetailTopBar } from "@/components/DetailChrome";
 import StepDeck from "@/components/StepDeck";
+import type { QuizBank } from "@/lib/quiz";
 import { starterLesson } from "@/lib/starterPath";
 import { notFound } from "next/navigation";
 
@@ -47,6 +49,7 @@ export default async function CardPage({
   const backHref = origin.returnTo === "/" || origin.returnTo?.startsWith("/?") ? origin.returnTo : fallbackHref;
   const outline = headings(card.contentMd);
   const guide = (answerGuides as Record<string, typeof answerGuides[keyof typeof answerGuides]>)[card.slug];
+  const cardQuizzes = (quizBankRaw as unknown as QuizBank)[card.slug] ?? [];
   const starter = starterLesson(card.slug);
   const cleanSummary = card.summary ? stripMd(card.summary) : null;
 
@@ -70,6 +73,7 @@ export default async function CardPage({
         outline={outline}
         guide={guide}
         starter={starter}
+        quizzes={cardQuizzes}
       />
     </article>
   );

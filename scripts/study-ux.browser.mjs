@@ -100,7 +100,7 @@ try {
     record({ flow: 'starter-step-deck-save-complete-next', passed: true, returnReadyMs: Date.now() - returnStarted }); await context.close();
   }
   {
-    // Regular card step-deck: tap-to-reveal callout, confused marking, interleaved recall question + checklist, summary review, home resume progress
+    // Regular card step-deck: tap-to-reveal callout, confused marking, interleaved tap quiz + reload persistence, summary review + essay question restore, home resume progress
     const { context, page: p } = await page(); await p.goto(base + '/manifest.webmanifest');
     await p.evaluate(({ card, question }) => localStorage.setItem(`jobStudy::ans::${card}::${question}`, '이전에 저장한 답변'), { card: regular.id, question: details.questions[0].id });
     await at(p, regular);
@@ -111,31 +111,24 @@ try {
       await callout.locator('summary').click();
       await expect(callout).toHaveAttribute('open', '');
     }
-    await p.screenshot({ path: `${output}/step-concept-390.png` });
     await p.locator('.deck-dock-confused').click();
     await expect(p.locator('.deck-seg').first()).toHaveClass(/is-confused/);
 
-    // Advance until interleaved Q1 appears
+    // Advance until first interleaved tap quiz appears
     for (let guard = 0; guard < 12; guard++) {
-      if (await p.getByRole('textbox', { name: 'Q1 답변', exact: true }).isVisible()) break;
+      if (await p.locator('.quiz-card .quiz-option').first().isVisible()) break;
       await p.locator('.deck-dock-primary').click();
     }
-    const q1Input = p.getByRole('textbox', { name: 'Q1 답변', exact: true });
-    await expect(q1Input).toHaveValue('이전에 저장한 답변');
-    await q1Input.fill('MVCC의 문장별 스냅샷과 트랜잭션 경계를 구분한다.');
-    assert.ok(!(await p.locator('.qtext').innerText()).includes('`'));
-    await p.getByText(/내 답과 점검 기준 비교하기/).click();
-    const checkbox = p.locator('.guide-checklist input').first();
-    await checkbox.check();
-    await p.screenshot({ path: `${output}/step-recall-390.png` });
+    await expect(p.locator('.quiz-card .quiz-option')).toHaveCount(4);
+    await p.locator('.quiz-card .quiz-option').first().click();
+    await expect(p.locator('.quiz-feedback')).toBeVisible();
+    await p.screenshot({ path: `${output}/step-quiz-390.png` });
 
-    // Return home mid-card and verify step progress & direct step resume
+    // Return home mid-card and verify step progress & direct step resume with saved quiz answer
     await home(p);
     await expect(p.locator('.home-focus-footer')).toContainText(/스텝 진행 중/);
     await p.locator('.home-focus-cta').click();
-    await expect(q1Input).toHaveValue('MVCC의 문장별 스냅샷과 트랜잭션 경계를 구분한다.');
-    await p.getByText(/내 답과 점검 기준 비교하기/).click();
-    await expect(checkbox).toBeChecked();
+    await expect(p.locator('.quiz-feedback')).toBeVisible();
 
     // Open step drawer and jump to summary step
     await p.locator('.deck-map-toggle').click();
@@ -143,12 +136,36 @@ try {
     await p.locator('.deck-drawer-item').last().click();
     await expect(p.locator('.deck-confused-chip').first()).toBeVisible();
 
+    // Expand optional essay questions on summary and verify legacy answer restored
+    await p.locator('.deck-essay-questions > summary').click();
+    await p.getByRole('button', { name: /질문 1/ }).click();
+    const essayInput = p.getByRole('textbox', { name: 'Q1 답변', exact: true });
+    await expect(essayInput).toHaveValue('이전에 저장한 답변');
+    await essayInput.fill('MVCC의 문장별 스냅샷과 트랜잭션 경계를 구분한다.');
+
     await p.getByRole('button', { name: '힌트가 있으면 설명 가능', exact: true }).click();
     await p.locator('.deck-summary-card').getByRole('button', { name: '학습 완료로 표시', exact: true }).click();
     await p.locator('.completion-next').getByRole('link', { name: '내 복습 목록', exact: true }).click();
     const review = p.locator('.feed a.card').filter({ has: p.getByRole('heading', { name: regular.title, exact: true }) });
     await expect(review).toBeVisible(); await review.click(); await expect(p.locator('a.back')).toHaveAttribute('href', /view=review/);
-    record({ flow: 'step-deck-interleaved-recall-confused-resume-review', passed: true }); await context.close();
+    record({ flow: 'step-deck-interleaved-quiz-confused-resume-review', passed: true }); await context.close();
+  }
+  {
+    // Dedicated /quiz hub: lobby stats, start daily 10, answer option -> instant feedback, navigate & result
+    const { context, page: p } = await page(390);
+    await home(p);
+    await p.locator('.home-quiz-banner').getByRole('link', { name: '오늘의 10문제 →', exact: true }).click();
+    await expect(p.locator('.quiz-runner')).toBeVisible();
+    await expect(p.locator('.quiz-card .quiz-option')).toHaveCount(4);
+    await p.locator('.quiz-card .quiz-option').first().click();
+    await expect(p.locator('.quiz-feedback')).toBeVisible();
+    await p.screenshot({ path: `${output}/quiz-hub-runner-390.png` });
+    await p.locator('.deck-dock-primary').click();
+    await expect(p.locator('.quiz-index-label')).toHaveText('2 / 10');
+    await p.getByRole('button', { name: '← 퀴즈 로비', exact: true }).click();
+    await expect(p.locator('.quiz-lobby')).toBeVisible();
+    await expect(p.locator('.quiz-stat-card').first()).toContainText('1/');
+    record({ flow: 'dedicated-quiz-hub-daily-runner-and-stats', passed: true }); await context.close();
   }
   {
     // Mode toggle to Full View preserves scrollable reading progress & switches back cleanly to Step Mode
@@ -193,13 +210,17 @@ try {
   {
     const { context, page: p } = await page(320); await at(p, regular); await p.emulateMedia({ colorScheme: 'dark' }); await p.reload();
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
-    // Jump to Q1 via drawer
+    // Jump to first quiz step via drawer
     await p.locator('.deck-map-toggle').click();
-    await p.locator('.deck-drawer-item').filter({ hasText: '기억에서 꺼내보기 (1/' }).click();
-    await expect(p.locator('.recall-input textarea')).toBeVisible();
-    const font = await p.locator('.recall-input textarea').evaluate(el => getComputedStyle(el).fontSize); assert.equal(font, '16px');
+    await p.locator('.deck-drawer-item').filter({ hasText: '퀴즈 1:' }).click();
+    await expect(p.locator('.quiz-card .quiz-option').first()).toBeVisible();
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
-    await p.screenshot({ path: `${output}/recall-dark-320.png` }); record({ flow: 'dark-small-mobile-step-recall', passed: true }); await context.close();
+    await p.screenshot({ path: `${output}/quiz-dark-320.png` });
+    // Also verify /quiz lobby at 320px dark mode has no horizontal overflow
+    await p.goto(base + '/quiz');
+    await expect(p.locator('.quiz-lobby')).toBeVisible();
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
+    record({ flow: 'dark-small-mobile-quiz-step-and-hub', passed: true }); await context.close();
   }
   for (const width of [320, 1280]) {
     const { context, page: p } = await page(width);

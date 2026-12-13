@@ -1,4 +1,5 @@
 import type { QuestionItem } from "./api";
+import type { QuizQuestion } from "./quiz";
 import { sectionId } from "./reading";
 import type { StarterLesson } from "./starterPath";
 
@@ -31,6 +32,15 @@ export type DeckStep =
     }
   | {
       id: string;
+      kind: "quiz";
+      badge: string;
+      title: string;
+      quiz: QuizQuestion;
+      quizIndex: number;
+      quizTotal: number;
+    }
+  | {
+      id: string;
       kind: "question";
       badge: string;
       title: string;
@@ -50,6 +60,7 @@ export interface BuiltDeck {
   reviewNoteMd: string | null;
   conceptCount: number;
   questionCount: number;
+  quizCount: number;
 }
 
 export interface DeckProgress {
@@ -128,6 +139,7 @@ export function buildCardDeck(
   rawMd: string,
   questions: QuestionItem[],
   cardTitle: string,
+  quizzes: QuizQuestion[] = [],
 ): BuiltDeck {
   const stripped = stripTrailingQnaSection(rawMd).trim();
   const { preamble, sections: h2Sections } = splitByHeading(stripped.split("\n"), 2);
@@ -221,27 +233,51 @@ export function buildCardDeck(
     questionTotal: sortedQuestions.length,
   }));
 
-  // 개념 스텝 사이에 질문을 균등 인터리빙 배치
+  // 퀴즈가 있으면 빈칸/시나리오를 번갈아 개념 스텝 사이에 인터리빙 배치
+  const blanks = quizzes.filter((q) => q.type === "blank");
+  const scenarios = quizzes.filter((q) => q.type === "scenario");
+  const orderedQuizzes: QuizQuestion[] = [];
+  const maxPairs = Math.max(blanks.length, scenarios.length);
+  for (let i = 0; i < maxPairs; i++) {
+    if (blanks[i]) orderedQuizzes.push(blanks[i]);
+    if (scenarios[i]) orderedQuizzes.push(scenarios[i]);
+  }
+  const quizSteps: Extract<DeckStep, { kind: "quiz" }>[] = orderedQuizzes.map((quiz, idx) => ({
+    id: `quiz-${quiz.id}`,
+    kind: "quiz",
+    badge:
+      quiz.type === "blank"
+        ? `빈칸 퀴즈 · ${idx + 1}/${orderedQuizzes.length}`
+        : `시나리오 퀴즈 · ${idx + 1}/${orderedQuizzes.length}`,
+    title: `퀴즈 ${idx + 1}: ${quiz.topic}`,
+    quiz,
+    quizIndex: idx,
+    quizTotal: orderedQuizzes.length,
+  }));
+
+  const checkSteps: DeckStep[] = quizSteps.length > 0 ? quizSteps : questionSteps;
+
+  // 개념 스텝 사이에 퀴즈(또는 질문)를 균등 인터리빙 배치
   const interleaved: DeckStep[] = [];
   if (conceptSteps.length === 0) {
-    interleaved.push(...questionSteps);
-  } else if (questionSteps.length === 0) {
+    interleaved.push(...checkSteps);
+  } else if (checkSteps.length === 0) {
     interleaved.push(...conceptSteps);
   } else {
     const C = conceptSteps.length;
-    const Q = questionSteps.length;
-    const insertAfter = new Map<number, Extract<DeckStep, { kind: "question" }>[]>();
-    questionSteps.forEach((qStep, k) => {
+    const Q = checkSteps.length;
+    const insertAfter = new Map<number, DeckStep[]>();
+    checkSteps.forEach((checkStep, k) => {
       const targetConceptIndex = Math.min(C - 1, Math.max(0, Math.ceil(((k + 1) * C) / Q) - 1));
       const list = insertAfter.get(targetConceptIndex) ?? [];
-      list.push(qStep);
+      list.push(checkStep);
       insertAfter.set(targetConceptIndex, list);
     });
 
     conceptSteps.forEach((cStep, idx) => {
       interleaved.push(cStep);
-      const qs = insertAfter.get(idx);
-      if (qs) interleaved.push(...qs);
+      const checks = insertAfter.get(idx);
+      if (checks) interleaved.push(...checks);
     });
   }
 
@@ -257,6 +293,7 @@ export function buildCardDeck(
     reviewNoteMd,
     conceptCount: conceptSteps.length,
     questionCount: questionSteps.length,
+    quizCount: quizSteps.length,
   };
 }
 
@@ -288,6 +325,7 @@ export function buildStarterDeck(lesson: StarterLesson): BuiltDeck {
     reviewNoteMd: null,
     conceptCount: 1,
     questionCount: 1,
+    quizCount: 0,
   };
 }
 
@@ -341,7 +379,9 @@ export function resolveInitialStepIndex(
       if (idx >= 0) return idx;
     }
     if (legacySectionId === "questions" || legacySectionId === "deep-questions") {
-      const idx = steps.findIndex((s) => s.kind === "question" || s.kind === "starter-question");
+      const idx = steps.findIndex(
+        (s) => s.kind === "quiz" || s.kind === "question" || s.kind === "starter-question",
+      );
       if (idx >= 0) return idx;
     }
     const anchorIdx = steps.findIndex((s) => s.kind === "concept" && s.sectionAnchor === legacySectionId);

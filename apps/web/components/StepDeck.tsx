@@ -18,6 +18,11 @@ import {
   type DeckStep,
   type DeckViewMode,
 } from "@/lib/deck";
+import {
+  readQuizRecords,
+  saveQuizAttempt,
+  type QuizQuestion,
+} from "@/lib/quiz";
 import type { StarterLesson } from "@/lib/starterPath";
 import {
   MASTERY_LABELS,
@@ -34,6 +39,7 @@ import LearnActions from "./LearnActions";
 import LearningDock from "./LearningDock";
 import QuestionAnswers, { type AnswerGuide } from "./QuestionAnswers";
 import QuickQuestion from "./QuickQuestion";
+import QuizCard from "./QuizCard";
 import ReadingProgress from "./ReadingProgress";
 import RecallInput from "./RecallInput";
 import StartInterviewFromCard from "./StartInterviewFromCard";
@@ -44,12 +50,13 @@ interface StepDeckProps {
   outline: { title: string; id: string }[];
   guide?: AnswerGuide;
   starter?: StarterLesson;
+  quizzes?: QuizQuestion[];
 }
 
-export default function StepDeck({ card, backHref, outline, guide, starter }: StepDeckProps) {
+export default function StepDeck({ card, backHref, outline, guide, starter, quizzes = [] }: StepDeckProps) {
   const fullDeck = useMemo(
-    () => buildCardDeck(card.contentMd, card.questions, card.title),
-    [card.contentMd, card.questions, card.title],
+    () => buildCardDeck(card.contentMd, card.questions, card.title, quizzes),
+    [card.contentMd, card.questions, card.title, quizzes],
   );
   const starterDeck = useMemo(() => (starter ? buildStarterDeck(starter) : null), [starter]);
 
@@ -59,6 +66,7 @@ export default function StepDeck({ card, backHref, outline, guide, starter }: St
   const [completedIds, setCompletedIds] = useState<Set<string>>(() => new Set());
   const [confusedIds, setConfusedIds] = useState<Set<string>>(() => new Set());
   const [answeredIds, setAnsweredIds] = useState<Set<string>>(() => new Set());
+  const [quizSelections, setQuizSelections] = useState<Record<string, number>>({});
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [done, setDone] = useState(false);
   const [mastery, setMastery] = useState<Mastery>();
@@ -99,7 +107,7 @@ export default function StepDeck({ card, backHref, outline, guide, starter }: St
       const legacyAnchor =
         target.kind === "concept"
           ? target.sectionAnchor
-          : target.kind === "question" || target.kind === "starter-question"
+          : target.kind === "quiz" || target.kind === "question" || target.kind === "starter-question"
             ? "questions"
             : target.kind === "summary"
               ? "complete"
@@ -131,6 +139,16 @@ export default function StepDeck({ card, backHref, outline, guide, starter }: St
     }
     setAnsweredIds(storedAnswered);
 
+    // 퀴즈 풀이 기록 복원
+    const storedQuizRecs = readQuizRecords();
+    const initialSelections: Record<string, number> = {};
+    for (const q of quizzes) {
+      if (storedQuizRecs[q.id]) {
+        initialSelections[q.id] = storedQuizRecs[q.id].selectedIndex;
+      }
+    }
+    setQuizSelections(initialSelections);
+
     // 스텝 진행 상태 복원
     const saved = parseDeckProgress(readStorage(deckProgressKey(card.id)));
     const legacySection = readStorage(`jobStudy::position::${card.id}`);
@@ -158,7 +176,7 @@ export default function StepDeck({ card, backHref, outline, guide, starter }: St
       window.removeEventListener("study-change", refreshStudy);
       window.removeEventListener("storage", refreshStudy);
     };
-  }, [card.id, card.questions, fullDeck, starter, starterDeck]);
+  }, [card.id, card.questions, fullDeck, quizzes, starter, starterDeck]);
 
   const scrollStageToTop = useCallback(() => {
     requestAnimationFrame(() => {
@@ -325,19 +343,59 @@ export default function StepDeck({ card, backHref, outline, guide, starter }: St
     }
   }
 
+  const handleQuizSelect = useCallback(
+    (stepId: string, quiz: QuizQuestion, optionIndex: number) => {
+      setQuizSelections((prev) => ({ ...prev, [quiz.id]: optionIndex }));
+      const { saved } = saveQuizAttempt(quiz.id, optionIndex, quiz.answerIndex);
+      if (!saved) setStorageError(true);
+      const isCorrect = optionIndex === quiz.answerIndex;
+      const nextCompleted = new Set(completedIds);
+      const nextConfused = new Set(confusedIds);
+      if (isCorrect) {
+        nextCompleted.add(stepId);
+        nextConfused.delete(stepId);
+      } else {
+        nextConfused.add(stepId);
+        nextCompleted.delete(stepId);
+      }
+      setCompletedIds(nextCompleted);
+      setConfusedIds(nextConfused);
+      persist({
+        stepIndex: safeIndex,
+        completedIds: nextCompleted,
+        confusedIds: nextConfused,
+        viewMode,
+        starterDeep,
+        targetSteps: steps,
+      });
+    },
+    [completedIds, confusedIds, persist, safeIndex, starterDeep, steps, viewMode],
+  );
+
+  const handleQuizRetry = useCallback((quizId: string) => {
+    setQuizSelections((prev) => {
+      const next = { ...prev };
+      delete next[quizId];
+      return next;
+    });
+  }, []);
+
   const learnableSteps = steps.filter((s) => s.kind !== "summary");
   const completedCount = learnableSteps.filter((s) => completedIds.has(s.id)).length;
   const confusedSteps = learnableSteps
     .map((s, idx) => ({ step: s, idx }))
     .filter(({ step }) => confusedIds.has(step.id));
-  const totalQuestionsInDeck = starter && !starterDeep ? 1 : card.questions.length;
-  const answeredInDeck =
-    starter && !starterDeep
-      ? answeredIds.has("starter-quick")
-        ? 1
-        : 0
-      : card.questions.filter((q) => answeredIds.has(q.id)).length;
   const isStarterCompact = !!(starter && !starterDeep);
+  const hasQuizSteps = !isStarterCompact && activeDeck.quizCount > 0;
+  const correctQuizzesInDeck = hasQuizSteps
+    ? quizzes.filter((q) => quizSelections[q.id] === q.answerIndex).length
+    : 0;
+  const totalQuestionsInDeck = isStarterCompact ? 1 : card.questions.length;
+  const answeredInDeck = isStarterCompact
+    ? answeredIds.has("starter-quick")
+      ? 1
+      : 0
+    : card.questions.filter((q) => answeredIds.has(q.id)).length;
   const completionStep = card.questions.length > 0 ? 3 : 2;
 
   return (
@@ -403,7 +461,10 @@ export default function StepDeck({ card, backHref, outline, guide, starter }: St
                 const isCurrent = i === safeIndex;
                 const isConfused = confusedIds.has(step.id);
                 const isDone = completedIds.has(step.id) || (step.kind === "summary" && done);
-                const isQuiz = step.kind === "question" || step.kind === "starter-question";
+                const isQuiz =
+                  step.kind === "quiz" ||
+                  step.kind === "question" ||
+                  step.kind === "starter-question";
                 return (
                   <button
                     key={step.id}
@@ -423,7 +484,9 @@ export default function StepDeck({ card, backHref, outline, guide, starter }: St
             <div className="deck-progress-caption">
               <span
                 className={`deck-step-chip ${
-                  currentStep.kind === "question" || currentStep.kind === "starter-question"
+                  currentStep.kind === "quiz" ||
+                  currentStep.kind === "question" ||
+                  currentStep.kind === "starter-question"
                     ? "is-quiz"
                     : currentStep.kind === "summary"
                       ? "is-summary"
@@ -445,7 +508,10 @@ export default function StepDeck({ card, backHref, outline, guide, starter }: St
                   {steps.map((step, i) => {
                     const isConfused = confusedIds.has(step.id);
                     const isDone = completedIds.has(step.id);
-                    const isQuiz = step.kind === "question" || step.kind === "starter-question";
+                    const isQuiz =
+                      step.kind === "quiz" ||
+                      step.kind === "question" ||
+                      step.kind === "starter-question";
                     const marker = isConfused ? "!" : isDone ? "✓" : isQuiz ? "Q" : String(i + 1);
                     return (
                       <li key={step.id}>
@@ -543,6 +609,23 @@ export default function StepDeck({ card, backHref, outline, guide, starter }: St
               </Card>
             )}
 
+            {currentStep.kind === "quiz" && (
+              <QuizCard
+                key={currentStep.quiz.id}
+                quiz={currentStep.quiz}
+                index={currentStep.quizIndex}
+                total={currentStep.quizTotal}
+                selectedIndex={
+                  Object.prototype.hasOwnProperty.call(quizSelections, currentStep.quiz.id)
+                    ? quizSelections[currentStep.quiz.id]
+                    : null
+                }
+                onSelect={(optIdx) => handleQuizSelect(currentStep.id, currentStep.quiz, optIdx)}
+                onRetry={() => handleQuizRetry(currentStep.quiz.id)}
+                storageError={storageError}
+              />
+            )}
+
             {currentStep.kind === "question" && (
               <QuestionStepView
                 key={currentStep.question.id}
@@ -588,9 +671,13 @@ export default function StepDeck({ card, backHref, outline, guide, starter }: St
                     </div>
                     <div className="deck-stat">
                       <strong>
-                        {ready ? `${answeredInDeck}/${totalQuestionsInDeck}` : "—"}
+                        {ready
+                          ? hasQuizSteps
+                            ? `${correctQuizzesInDeck}/${activeDeck.quizCount}`
+                            : `${answeredInDeck}/${totalQuestionsInDeck}`
+                          : "—"}
                       </strong>
-                      <span>작성한 답변</span>
+                      <span>{hasQuizSteps ? "퀴즈 정답" : "작성한 답변"}</span>
                     </div>
                   </div>
 
@@ -704,7 +791,7 @@ export default function StepDeck({ card, backHref, outline, guide, starter }: St
                       <div>
                         <strong>더 깊이 공부하기</strong>
                         <p>
-                          전체 개념 {fullDeck.conceptCount}개와 면접 질문 {fullDeck.questionCount}개를 스텝 카드로 이어서 학습할 수 있어요.
+                          전체 개념 {fullDeck.conceptCount}개와 퀴즈 {fullDeck.quizCount || fullDeck.questionCount}개를 스텝 카드로 이어서 학습할 수 있어요.
                         </p>
                       </div>
                       <Button
@@ -714,6 +801,22 @@ export default function StepDeck({ card, backHref, outline, guide, starter }: St
                         onClick={() => switchStarterTrack(true)}
                       />
                     </div>
+                  )}
+
+                  {!isStarterCompact && hasQuizSteps && card.questions.length > 0 && (
+                    <details className="deck-essay-questions">
+                      <summary>
+                        심화 · 서술형 면접 질문 {card.questions.length}개 직접 써보기
+                        {answeredInDeck > 0 ? ` (${answeredInDeck}/${card.questions.length} 작성)` : ""}
+                      </summary>
+                      <QuestionAnswers
+                        cardId={card.id}
+                        questions={card.questions}
+                        guide={guide}
+                        id="deep-questions"
+                        step={3}
+                      />
+                    </details>
                   )}
 
                   {guide && !isStarterCompact && (
@@ -770,6 +873,34 @@ export default function StepDeck({ card, backHref, outline, guide, starter }: St
                   onClick={toggleDone}
                 />
               )
+            ) : currentStep.kind === "quiz" ? (
+              <div className="deck-dock-actions">
+                {Object.prototype.hasOwnProperty.call(quizSelections, currentStep.quiz.id) ? (
+                  <Button
+                    className="app-control deck-dock-primary"
+                    variant="primary"
+                    label={safeIndex === steps.length - 2 ? "마무리로 →" : "다음 스텝 →"}
+                    onClick={() => goToStep(safeIndex + 1)}
+                  />
+                ) : (
+                  <>
+                    <Button
+                      className={`app-control deck-dock-confused ${
+                        confusedIds.has(currentStep.id) ? "is-marked" : ""
+                      }`}
+                      variant="secondary"
+                      label="헷갈려요"
+                      onClick={() => advanceWithStatus("confused")}
+                    />
+                    <Button
+                      className="app-control deck-dock-primary"
+                      variant="secondary"
+                      label="건너뛰기 →"
+                      onClick={() => goToStep(safeIndex + 1)}
+                    />
+                  </>
+                )}
+              </div>
             ) : (
               <div className="deck-dock-actions">
                 <Button

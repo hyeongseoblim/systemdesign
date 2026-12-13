@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import InstallApp from "@/components/InstallApp";
 import { AreaBadge, StudyStateBadge } from "@/components/StudyBadges";
@@ -10,6 +10,7 @@ import { Card } from "@astryxdesign/core/Card";
 import { AREA_LABELS, stripMd, type CardSummary, type TopicArea } from "@/lib/api";
 import { AreaIcon } from "@/lib/design";
 import { homeLearning, randomRecommendation } from "@/lib/home";
+import { readQuizRecords, readQuizStreak } from "@/lib/quiz";
 import { STARTER_LESSONS } from "@/lib/starterPath";
 import type { DeckSummary, StudyRecord } from "@/lib/study";
 
@@ -31,7 +32,27 @@ export default function HomeDashboard({ cards, records, decks = {}, ready, loadi
 }) {
   const state = homeLearning(cards, records);
   const [randomId, setRandomId] = useState<string>();
+  const [quizSummary, setQuizSummary] = useState<{ solved: number; wrong: number; streak: number } | null>(null);
   const randomCard = cards.find(card => card.id === randomId);
+
+  useEffect(() => {
+    function refreshQuiz() {
+      const recs = Object.values(readQuizRecords());
+      const st = readQuizStreak();
+      setQuizSummary({
+        solved: recs.length,
+        wrong: recs.filter((r) => !r.correct).length,
+        streak: st.current,
+      });
+    }
+    refreshQuiz();
+    window.addEventListener("study-change", refreshQuiz);
+    window.addEventListener("storage", refreshQuiz);
+    return () => {
+      window.removeEventListener("study-change", refreshQuiz);
+      window.removeEventListener("storage", refreshQuiz);
+    };
+  }, []);
   const settled = ready && !loading && !error;
   const primaryTitle = state.action === "continue"
     ? "이어서 학습"
@@ -163,6 +184,40 @@ export default function HomeDashboard({ cards, records, decks = {}, ready, loadi
           <Link href="/?view=explore">전체 카드 <strong>{settled ? cards.length : "—"}</strong></Link>
         </nav>
       </div>
+
+      <section className="home-quiz-banner" aria-label="퀴즈로 빠르게 점검하기">
+        <Card className="home-quiz-card">
+          <div className="home-quiz-copy">
+            <div className="home-quiz-badges">
+              <Badge variant="info" label="퀴즈 모드" />
+              {quizSummary && quizSummary.streak >= 2 && (
+                <span className="quiz-streak-pill">🔥 {quizSummary.streak}연속</span>
+              )}
+              {quizSummary && quizSummary.wrong > 0 && (
+                <span className="home-quiz-wrong-note">오답 {quizSummary.wrong}개</span>
+              )}
+            </div>
+            <h2>탭으로 푸는 오늘의 10문제</h2>
+            <p>실전 시나리오 4지선다와 빈칸 키워드 퀴즈로 이동 중에도 가볍게 점검해 보세요.</p>
+          </div>
+          <div className="home-quiz-actions">
+            <Button
+              as={Link}
+              href="/quiz?start=daily"
+              className="app-control"
+              variant="primary"
+              label="오늘의 10문제 →"
+            />
+            <Button
+              as={Link}
+              href={quizSummary && quizSummary.wrong > 0 ? "/quiz?start=wrong" : "/quiz"}
+              className="app-control"
+              variant="secondary"
+              label={quizSummary && quizSummary.wrong > 0 ? `오답 ${quizSummary.wrong}문제` : "영역별 퀴즈"}
+            />
+          </div>
+        </Card>
+      </section>
 
       {settled && !state.started && (
         <section aria-label="초기 학습 안내">

@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, '..');
 const web = path.join(root, 'apps/web');
 const output = mkdtempSync(path.join(tmpdir(), 'jobstudy-study-test-'));
 execFileSync(process.execPath, [path.join(web, 'node_modules/typescript/bin/tsc'),
-  path.join(web, 'lib/study.ts'), path.join(web, 'lib/reading.ts'), path.join(web, 'lib/starterPath.ts'), path.join(web, 'lib/home.ts'), path.join(web, 'lib/deck.ts'), '--outDir', output,
+  path.join(web, 'lib/study.ts'), path.join(web, 'lib/reading.ts'), path.join(web, 'lib/starterPath.ts'), path.join(web, 'lib/home.ts'), path.join(web, 'lib/deck.ts'), path.join(web, 'lib/quiz.ts'), '--outDir', output,
   '--module', 'commonjs', '--target', 'ES2022', '--skipLibCheck', '--types', 'node',
   '--typeRoots', path.join(web, 'node_modules/@types')]);
 const { matchesSearch, matchesStudy, needsReview, readStudy, readDeckSummary, writeStorage, shuffleRank, parseChecklist } = require(path.join(output, 'study.js'));
@@ -18,6 +18,7 @@ const { headings, sectionId, parseReadingPosition, readingOffset } = require(pat
 const { nextStarter, STARTER_LESSONS } = require(path.join(output, 'starterPath.js'));
 const { homeLearning, randomRecommendation } = require(path.join(output, 'home.js'));
 const { buildCardDeck, buildStarterDeck, parseDeckProgress, resolveInitialStepIndex, deckProgressKey } = require(path.join(output, 'deck.js'));
+const { computeQuizStats, parseQuizRecords, parseQuizStreak, selectQuizSession, splitBlankPrompt } = require(path.join(output, 'quiz.js'));
 after(() => rmSync(output, { recursive: true, force: true }));
 
 test('검색은 제목·태그·요약, 대소문자와 공백 분리 검색어를 지원한다', () => {
@@ -460,4 +461,96 @@ test('스텝 덱 진행 상태 파싱·복원 및 레거시 위치 호환성이 
   } finally {
     global.localStorage = oldStorage;
   }
+});
+
+test('133개 전체 카드의 532개 퀴즈(시나리오 2 + 빈칸 2)는 스키마와 품질 규칙을 모두 만족한다', () => {
+  const bank = JSON.parse(readFileSync(path.join(web, 'content/quizzes.json'), 'utf8'));
+  const contentDirectory = path.join(root, 'apps/api/src/main/resources/content');
+  const slugs = readdirSync(contentDirectory).filter(name => name.endsWith('.md')).map(name => name.slice(0, -3)).sort();
+  assert.deepEqual(Object.keys(bank).sort(), slugs);
+
+  const seenIds = new Set();
+  const answerDist = [0, 0, 0, 0];
+  let total = 0;
+
+  for (const slug of slugs) {
+    const list = bank[slug];
+    assert.equal(list.length, 4, `${slug}: 4문항 필요`);
+    assert.equal(list.filter(q => q.type === 'scenario').length, 2, `${slug}: scenario 2문항 필요`);
+    assert.equal(list.filter(q => q.type === 'blank').length, 2, `${slug}: blank 2문항 필요`);
+
+    for (const q of list) {
+      total++;
+      assert.equal(seenIds.has(q.id), false, `중복 quiz id: ${q.id}`);
+      seenIds.add(q.id);
+      assert.ok(q.topic && q.topic.trim().length > 0, `${q.id}: topic 비어있음`);
+      assert.ok(q.prompt && q.prompt.trim().length > 0, `${q.id}: prompt 비어있음`);
+      assert.ok(q.explanation && q.explanation.trim().length > 0, `${q.id}: explanation 비어있음`);
+      assert.equal(q.options.length, 4, `${q.id}: 보기 4개 필요`);
+      assert.equal(new Set(q.options.map(o => o.trim())).size, 4, `${q.id}: 중복 보기`);
+      for (const opt of q.options) {
+        assert.ok(opt.trim().length > 0, `${q.id}: 빈 보기`);
+        assert.equal(opt.includes('`') || opt.includes('**'), false, `${q.id}: 보기에 마크다운 기호 포함`);
+      }
+      assert.ok(Number.isInteger(q.answerIndex) && q.answerIndex >= 0 && q.answerIndex <= 3, `${q.id}: answerIndex 범위`);
+      answerDist[q.answerIndex]++;
+      if (q.type === 'blank') {
+        assert.equal((q.prompt.match(/___/g) ?? []).length, 1, `${q.id}: blank prompt에 ___ 정확히 1개 필요`);
+      }
+    }
+  }
+  assert.equal(total, 532);
+  // 정답 인덱스가 한 곳에 치우치지 않았는지 검증 (각 0..3 최소 10% 이상)
+  for (let i = 0; i < 4; i++) {
+    assert.ok(answerDist[i] >= 50, `answerIndex ${i} 편중: ${JSON.stringify(answerDist)}`);
+  }
+});
+
+test('퀴즈 세션 구성(오늘의 10문제·오답노트·영역별), 빈칸 파싱 및 기록 파싱이 정확히 동작한다', () => {
+  assert.deepEqual(splitBlankPrompt('캐시 만료 폭주를 막기 위해 ___ 기법을 쓴다.'), {
+    before: '캐시 만료 폭주를 막기 위해 ',
+    after: ' 기법을 쓴다.',
+  });
+  assert.equal(splitBlankPrompt('빈칸 없음'), null);
+
+  assert.deepEqual(parseQuizRecords('{broken'), {});
+  assert.deepEqual(parseQuizStreak('{broken'), { current: 0, best: 0 });
+  assert.deepEqual(parseQuizStreak(JSON.stringify({ current: 4, best: 2 })), { current: 4, best: 4 });
+
+  const pool = [
+    { id: 'q1', slug: 's1', cardId: 'c1', cardTitle: 'C1', area: 'SYSTEM_DESIGN', difficulty: 3, type: 'scenario', topic: 'T1', prompt: 'P1', options: ['a','b','c','d'], answerIndex: 0, explanation: 'E1' },
+    { id: 'q2', slug: 's1', cardId: 'c1', cardTitle: 'C1', area: 'SYSTEM_DESIGN', difficulty: 3, type: 'blank', topic: 'T2', prompt: 'A ___ B', options: ['a','b','c','d'], answerIndex: 1, explanation: 'E2' },
+    { id: 'q3', slug: 's2', cardId: 'c2', cardTitle: 'C2', area: 'DATABASE', difficulty: 3, type: 'scenario', topic: 'T3', prompt: 'P3', options: ['a','b','c','d'], answerIndex: 2, explanation: 'E3' },
+    { id: 'q4', slug: 's3', cardId: 'c3', cardTitle: 'C3', area: 'LOGISTICS', difficulty: 3, type: 'blank', topic: 'T4', prompt: 'X ___ Y', options: ['a','b','c','d'], answerIndex: 3, explanation: 'E4' },
+  ];
+  const records = {
+    q1: { selectedIndex: 1, correct: false, attempts: 1, wrongCount: 1, updatedAt: '2026-12-10T01:00:00Z' },
+    q3: { selectedIndex: 2, correct: true, attempts: 1, wrongCount: 0, updatedAt: '2026-12-10T02:00:00Z' },
+  };
+  const stats = computeQuizStats(pool, records, { current: 1, best: 3 });
+  assert.equal(stats.total, 4);
+  assert.equal(stats.solved, 2);
+  assert.equal(stats.correct, 1);
+  assert.equal(stats.wrongCount, 1);
+  assert.equal(stats.accuracy, 50);
+
+  const wrongSession = selectQuizSession(pool, records, { mode: 'wrong' });
+  assert.deepEqual(wrongSession.map(q => q.id), ['q1']);
+
+  const dailySession = selectQuizSession(pool, records, { mode: 'daily', count: 3, seed: 42 });
+  assert.equal(dailySession.length, 3);
+  assert.equal(dailySession[0].id, 'q1', '오답 문제가 최우선으로 포함돼야 한다');
+
+  const blankOnly = selectQuizSession(pool, records, { mode: 'random', type: 'blank', count: 10, seed: 42 });
+  assert.ok(blankOnly.every(q => q.type === 'blank'));
+
+  // 퀴즈가 주입되면 스텝 덱에 quiz 스텝이 인터리빙된다
+  const deckWithQuiz = buildCardDeck(
+    '## 1. 첫째\n내용1\n## 2. 둘째\n내용2\n',
+    [{ id: 'eq1', question: 'Q?', displayOrder: 0 }],
+    '테스트',
+    pool.slice(0, 2),
+  );
+  assert.equal(deckWithQuiz.quizCount, 2);
+  assert.deepEqual(deckWithQuiz.steps.map(s => s.kind), ['concept', 'quiz', 'concept', 'quiz', 'summary']);
 });

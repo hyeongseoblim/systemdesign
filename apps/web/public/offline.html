@@ -113,7 +113,7 @@
   </main>
   <script>
     async function showSavedCards() {
-      const cache = await caches.open("study-with-job-pages-v3");
+      const cache = await caches.open("study-with-job-pages-v5");
       const pages = await cache.keys();
       const seen = new Set();
       const list = document.getElementById("saved-list");
