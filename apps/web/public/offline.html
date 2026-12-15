@@ -82,6 +82,16 @@
     }
     li a .arrow { color: var(--accent); flex: none; }
     li a:hover { background: var(--card-hover); }
+    .practice-copy {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+    }
+    .practice-desc {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--muted);
+    }
     .retry {
       display: inline-flex;
       align-items: center;
@@ -106,14 +116,51 @@
       <p>연결이 돌아오면 홈을 다시 열어 주세요. 이 기기에 저장된 카드는 아래에서 바로 읽을 수 있어요.</p>
       <a class="retry" href="/">홈 다시 열기</a>
     </section>
+    <section id="practice" hidden aria-labelledby="practice-title">
+      <h2 id="practice-title">오프라인에서 바로 연습하기</h2>
+      <ul id="practice-list"></ul>
+    </section>
     <section id="saved" hidden aria-labelledby="saved-title">
       <h2 id="saved-title">이 기기에 저장된 카드</h2>
       <ul id="saved-list"></ul>
     </section>
   </main>
   <script>
-    async function showSavedCards() {
-      const cache = await caches.open("study-with-job-pages-v5");
+    const PAGES_CACHE = "study-with-job-pages-v6";
+    const PRACTICE_ROUTES = [
+      { path: "/quiz", title: "퀴즈 허브", desc: "빈칸·시나리오 4지선다 바로 풀기" },
+      { path: "/routine", title: "오늘의 학습 루틴", desc: "매일 10분 학습 체크리스트" },
+      { path: "/diagnostic", title: "실력 진단", desc: "영역별 약점 빠르게 점검" },
+    ];
+
+    async function showOfflinePages() {
+      const cache = await caches.open(PAGES_CACHE);
+
+      const practiceList = document.getElementById("practice-list");
+      for (const route of PRACTICE_ROUTES) {
+        const cached = await cache.match(route.path);
+        if (!cached) continue;
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = route.path;
+        const copy = document.createElement("span");
+        copy.className = "practice-copy";
+        const label = document.createElement("span");
+        label.textContent = route.title;
+        const desc = document.createElement("span");
+        desc.className = "practice-desc";
+        desc.textContent = route.desc;
+        copy.append(label, desc);
+        const arrow = document.createElement("span");
+        arrow.className = "arrow";
+        arrow.setAttribute("aria-hidden", "true");
+        arrow.textContent = "→";
+        link.append(copy, arrow);
+        item.append(link);
+        practiceList.append(item);
+      }
+      document.getElementById("practice").hidden = practiceList.childElementCount === 0;
+
       const pages = await cache.keys();
       const seen = new Set();
       const list = document.getElementById("saved-list");
@@ -141,7 +188,7 @@
       }
       document.getElementById("saved").hidden = list.childElementCount === 0;
     }
-    showSavedCards().catch(() => {});
+    showOfflinePages().catch(() => {});
   </script>
 </body>
 </html>

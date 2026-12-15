@@ -1,14 +1,28 @@
 const PREFIX = "study-with-job-";
-const PAGES = PREFIX + "pages-v5";
-const ASSETS = PREFIX + "assets-v5";
+const PAGES = PREFIX + "pages-v6";
+const ASSETS = PREFIX + "assets-v6";
 const OFFLINE = "/offline.html";
+const APP_PAGES = ["/quiz", "/routine", "/diagnostic"];
 const SPLASH_MASCOT = "/splash-mascot.webp?v=2";
 const PAGE_LIMIT = 20;
 const ASSET_LIMIT = 120;
+const PRESERVED_PAGE_URLS = new Set(
+  [OFFLINE, ...APP_PAGES].map((path) => new URL(path, self.location.origin).href)
+);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(Promise.all([
-    caches.open(PAGES).then((cache) => cache.add(OFFLINE)),
+    caches.open(PAGES).then(async (cache) => {
+      await cache.add(OFFLINE);
+      await Promise.allSettled(
+        APP_PAGES.map(async (path) => {
+          const response = await fetch(path, { headers: { Accept: "text/html" } });
+          if (response.ok && response.headers.get("content-type")?.includes("text/html")) {
+            await cache.put(path, response);
+          }
+        })
+      ).catch(() => {});
+    }),
     caches.open(ASSETS).then((cache) => cache.add(SPLASH_MASCOT)).catch(() => {}),
   ]));
 });
@@ -22,28 +36,29 @@ self.addEventListener("activate", (event) => {
   })());
 });
 
-async function store(cache, key, response, limit, preserve) {
+async function store(cache, key, response, limit, preserveUrls) {
   await cache.put(key, response);
-  const keys = (await cache.keys()).filter((request) => request.url !== preserve);
+  const keys = (await cache.keys()).filter((request) => !preserveUrls?.has(request.url));
   await Promise.all(keys.slice(0, Math.max(0, keys.length - limit)).map((request) => cache.delete(request)));
 }
 
-async function readPage(request, isCard) {
+async function readPage(request, isCacheable) {
   const cache = await caches.open(PAGES);
+  const path = new URL(request.url).pathname;
   let response;
   try {
     response = await fetch(request);
   } catch {
-    if (isCard) {
-      const path = new URL(request.url).pathname;
+    if (isCacheable) {
       const saved = await cache.match(request) || await cache.match(path);
       if (saved) return saved;
     }
     return await cache.match(OFFLINE) || Response.error();
   }
-  if (isCard && response.ok && response.headers.get("content-type")?.includes("text/html")) {
+  if (isCacheable && response.ok && response.headers.get("content-type")?.includes("text/html")) {
     try {
-      await store(cache, request, response.clone(), PAGE_LIMIT, new URL(OFFLINE, self.location.origin).href);
+      const cacheKey = APP_PAGES.includes(path) ? path : request;
+      await store(cache, cacheKey, response.clone(), PAGE_LIMIT, PRESERVED_PAGE_URLS);
     } catch {
       // Storage can be unavailable or full. Keep the online response usable.
     }
@@ -72,7 +87,8 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (request.mode === "navigate") {
     const isCard = /^\/cards\/[0-9a-f-]{36}$/i.test(url.pathname);
-    event.respondWith(readPage(request, isCard));
+    const isAppPage = url.pathname === "/quiz" || url.pathname === "/routine" || url.pathname === "/diagnostic";
+    event.respondWith(readPage(request, isCard || isAppPage));
   } else if (
     url.pathname.startsWith("/_next/static/")
     || url.pathname.startsWith("/diagrams/")
