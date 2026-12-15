@@ -7,7 +7,8 @@ import remarkCjkFriendly from "remark-cjk-friendly";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
-import { doneKey, readKey, type CardDetail, type QuestionItem } from "@/lib/api";
+import { doneKey, readKey, type CardDetail, type CardSummary, type QuestionItem } from "@/lib/api";
+import { recordStudyActivity } from "@/lib/dailyRoutine";
 import {
   buildCardDeck,
   buildStarterDeck,
@@ -18,12 +19,14 @@ import {
   type DeckStep,
   type DeckViewMode,
 } from "@/lib/deck";
+import { extractQuickBite } from "@/lib/quickBite";
 import {
   readQuizRecords,
   saveQuizAttempt,
   type QuizQuestion,
 } from "@/lib/quiz";
 import type { StarterLesson } from "@/lib/starterPath";
+import { getTrackById, readActiveTrackId } from "@/lib/tracks";
 import {
   MASTERY_LABELS,
   masteryKey,
@@ -38,10 +41,12 @@ import { StarterExampleCard } from "./DetailChrome";
 import LearnActions from "./LearnActions";
 import LearningDock from "./LearningDock";
 import QuestionAnswers, { type AnswerGuide } from "./QuestionAnswers";
+import QuickBiteView from "./QuickBiteView";
 import QuickQuestion from "./QuickQuestion";
 import QuizCard from "./QuizCard";
 import ReadingProgress from "./ReadingProgress";
 import RecallInput from "./RecallInput";
+import RelatedCards from "./RelatedCards";
 import StartInterviewFromCard from "./StartInterviewFromCard";
 
 interface StepDeckProps {
@@ -51,16 +56,32 @@ interface StepDeckProps {
   guide?: AnswerGuide;
   starter?: StarterLesson;
   quizzes?: QuizQuestion[];
+  relatedCards?: CardSummary[];
+  initialQuickBite?: boolean;
 }
 
-export default function StepDeck({ card, backHref, outline, guide, starter, quizzes = [] }: StepDeckProps) {
+export default function StepDeck({
+  card,
+  backHref,
+  outline,
+  guide,
+  starter,
+  quizzes = [],
+  relatedCards = [],
+  initialQuickBite = false,
+}: StepDeckProps) {
   const fullDeck = useMemo(
     () => buildCardDeck(card.contentMd, card.questions, card.title, quizzes),
     [card.contentMd, card.questions, card.title, quizzes],
   );
+  const quickBite = useMemo(
+    () => extractQuickBite(card, quizzes, guide),
+    [card, guide, quizzes],
+  );
   const starterDeck = useMemo(() => (starter ? buildStarterDeck(starter) : null), [starter]);
 
-  const [viewMode, setViewMode] = useState<DeckViewMode>("step");
+  const [viewMode, setViewMode] = useState<DeckViewMode>(initialQuickBite ? "quick" : "step");
+  const [activeTrackTitle, setActiveTrackTitle] = useState<string | undefined>(undefined);
   const [starterDeep, setStarterDeep] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [completedIds, setCompletedIds] = useState<Set<string>>(() => new Set());
@@ -118,10 +139,24 @@ export default function StepDeck({ card, backHref, outline, guide, starter, quiz
   );
 
   useEffect(() => {
+    function syncQuizSelections() {
+      const storedQuizRecs = readQuizRecords();
+      const nextSelections: Record<string, number> = {};
+      for (const q of quizzes) {
+        if (storedQuizRecs[q.id]) {
+          nextSelections[q.id] = storedQuizRecs[q.id].selectedIndex;
+        }
+      }
+      setQuizSelections(nextSelections);
+    }
+
     function refreshStudy() {
       const record = readStudy(card.id);
       setDone(!!record.done);
       setMastery(record.mastery);
+      const track = getTrackById(readActiveTrackId());
+      setActiveTrackTitle(track && track.slugs.includes(card.slug) ? track.title : undefined);
+      syncQuizSelections();
     }
     refreshStudy();
     const readOk = writeStorage(readKey(card.id), new Date().toISOString());
@@ -139,25 +174,19 @@ export default function StepDeck({ card, backHref, outline, guide, starter, quiz
     }
     setAnsweredIds(storedAnswered);
 
-    // 퀴즈 풀이 기록 복원
-    const storedQuizRecs = readQuizRecords();
-    const initialSelections: Record<string, number> = {};
-    for (const q of quizzes) {
-      if (storedQuizRecs[q.id]) {
-        initialSelections[q.id] = storedQuizRecs[q.id].selectedIndex;
-      }
-    }
-    setQuizSelections(initialSelections);
-
     // 스텝 진행 상태 복원
     const saved = parseDeckProgress(readStorage(deckProgressKey(card.id)));
     const legacySection = readStorage(`jobStudy::position::${card.id}`);
     const restoredDeep = saved?.starterDeep ?? false;
-    const restoredMode: DeckViewMode = saved?.viewMode ?? "step";
+    const hash = typeof window !== "undefined" ? window.location.hash.replace(/^#/, "") : "";
+    const restoredMode: DeckViewMode = initialQuickBite
+      ? "quick"
+      : hash && hash !== "resume"
+        ? "step"
+        : (saved?.viewMode ?? "step");
     const initialDeck = starter && !restoredDeep && starterDeck ? starterDeck : fullDeck;
 
     let initialIndex = resolveInitialStepIndex(initialDeck.steps, saved, legacySection);
-    const hash = typeof window !== "undefined" ? window.location.hash.replace(/^#/, "") : "";
     if (hash && hash !== "resume") {
       const hashIdx = resolveInitialStepIndex(initialDeck.steps, null, hash);
       if (hashIdx >= 0) initialIndex = hashIdx;
@@ -176,7 +205,7 @@ export default function StepDeck({ card, backHref, outline, guide, starter, quiz
       window.removeEventListener("study-change", refreshStudy);
       window.removeEventListener("storage", refreshStudy);
     };
-  }, [card.id, card.questions, fullDeck, quizzes, starter, starterDeck]);
+  }, [card.id, card.questions, card.slug, fullDeck, initialQuickBite, quizzes, starter, starterDeck]);
 
   const scrollStageToTop = useCallback(() => {
     requestAnimationFrame(() => {
@@ -309,11 +338,13 @@ export default function StepDeck({ card, backHref, outline, guide, starter, quiz
   }
 
   function toggleDone() {
-    if (!writeStorage(doneKey(card.id), done ? null : new Date().toISOString())) {
+    const nextDone = !done;
+    if (!writeStorage(doneKey(card.id), nextDone ? new Date().toISOString() : null)) {
       setStorageError(true);
       return;
     }
-    setDone(!done);
+    if (nextDone) recordStudyActivity();
+    setDone(nextDone);
     setStorageError(false);
   }
 
@@ -348,6 +379,7 @@ export default function StepDeck({ card, backHref, outline, guide, starter, quiz
       setQuizSelections((prev) => ({ ...prev, [quiz.id]: optionIndex }));
       const { saved } = saveQuizAttempt(quiz.id, optionIndex, quiz.answerIndex);
       if (!saved) setStorageError(true);
+      else recordStudyActivity();
       const isCorrect = optionIndex === quiz.answerIndex;
       const nextCompleted = new Set(completedIds);
       const nextConfused = new Set(confusedIds);
@@ -405,6 +437,15 @@ export default function StepDeck({ card, backHref, outline, guide, starter, quiz
           <button
             type="button"
             role="tab"
+            aria-selected={viewMode === "quick"}
+            className={`deck-mode-tab ${viewMode === "quick" ? "is-active" : ""}`}
+            onClick={() => switchViewMode("quick")}
+          >
+            2분 요약
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={viewMode === "step"}
             className={`deck-mode-tab ${viewMode === "step" ? "is-active" : ""}`}
             onClick={() => switchViewMode("step")}
@@ -446,8 +487,37 @@ export default function StepDeck({ card, backHref, outline, guide, starter, quiz
         )}
       </div>
 
-      {viewMode === "step" ? (
+      {viewMode === "quick" ? (
+        <div className="deck-quick-wrap">
+          <QuickBiteView
+            cardId={card.id}
+            cardTitle={card.title}
+            summary={quickBite}
+            fullStepCount={fullDeck.steps.length - 1}
+            done={done}
+            onToggleDone={toggleDone}
+            onSwitchToDeep={() => switchViewMode("step")}
+          />
+          <RelatedCards
+            cards={relatedCards}
+            currentTrackTitle={activeTrackTitle}
+            returnTo={backHref}
+          />
+        </div>
+      ) : viewMode === "step" ? (
         <>
+          {!isStarterCompact && steps.length >= 8 && !done && safeIndex === 0 && (
+            <div className="deck-quick-nudge">
+              <span>⚡ {steps.length}스텝이 부담스럽다면 핵심 3포인트만 먼저 훑어볼 수 있어요.</span>
+              <button
+                type="button"
+                className="deck-quick-nudge-btn"
+                onClick={() => switchViewMode("quick")}
+              >
+                2분 요약 보기 →
+              </button>
+            </div>
+          )}
           <div className="deck-progress-shell" ref={stageRef}>
             <div
               className="deck-seg-bar"
@@ -844,6 +914,12 @@ export default function StepDeck({ card, backHref, outline, guide, starter, quiz
                   title={card.title}
                   difficulty={card.difficulty}
                 />
+
+                <RelatedCards
+                  cards={relatedCards}
+                  currentTrackTitle={activeTrackTitle}
+                  returnTo={backHref}
+                />
               </div>
             )}
           </section>
@@ -1045,6 +1121,12 @@ export default function StepDeck({ card, backHref, outline, guide, starter, quiz
             title={card.title}
             difficulty={card.difficulty}
             step={starter ? (card.questions.length > 0 ? 4 : 3) : completionStep + 1}
+          />
+
+          <RelatedCards
+            cards={relatedCards}
+            currentTrackTitle={activeTrackTitle}
+            returnTo={backHref}
           />
         </div>
       )}

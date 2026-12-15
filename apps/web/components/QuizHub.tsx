@@ -7,6 +7,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { AREA_LABELS, type TopicArea } from "@/lib/api";
+import { recordStudyActivity } from "@/lib/dailyRoutine";
 import { AreaIcon } from "@/lib/design";
 import {
   computeQuizStats,
@@ -156,6 +157,7 @@ export default function QuizHub({ entries }: { entries: QuizEntry[] }) {
         currentItem.answerIndex,
       );
       if (!saved) setStorageError(true);
+      if (saved) recordStudyActivity();
       setRecords(nextRecords);
       setStreak(nextStreak);
 

@@ -10,7 +10,9 @@ const root = path.resolve(__dirname, '..');
 const web = path.join(root, 'apps/web');
 const output = mkdtempSync(path.join(tmpdir(), 'jobstudy-study-test-'));
 execFileSync(process.execPath, [path.join(web, 'node_modules/typescript/bin/tsc'),
-  path.join(web, 'lib/study.ts'), path.join(web, 'lib/reading.ts'), path.join(web, 'lib/starterPath.ts'), path.join(web, 'lib/home.ts'), path.join(web, 'lib/deck.ts'), path.join(web, 'lib/quiz.ts'), '--outDir', output,
+  path.join(web, 'lib/study.ts'), path.join(web, 'lib/reading.ts'), path.join(web, 'lib/starterPath.ts'), path.join(web, 'lib/home.ts'), path.join(web, 'lib/deck.ts'), path.join(web, 'lib/quiz.ts'),
+  path.join(web, 'lib/tracks.ts'), path.join(web, 'lib/dailyRoutine.ts'), path.join(web, 'lib/diagnostic.ts'), path.join(web, 'lib/quickBite.ts'), path.join(web, 'lib/backup.ts'),
+  '--outDir', output,
   '--module', 'commonjs', '--target', 'ES2022', '--skipLibCheck', '--types', 'node',
   '--typeRoots', path.join(web, 'node_modules/@types')]);
 const { matchesSearch, matchesStudy, needsReview, readStudy, readDeckSummary, writeStorage, shuffleRank, parseChecklist } = require(path.join(output, 'study.js'));
@@ -19,6 +21,11 @@ const { nextStarter, STARTER_LESSONS } = require(path.join(output, 'starterPath.
 const { homeLearning, randomRecommendation } = require(path.join(output, 'home.js'));
 const { buildCardDeck, buildStarterDeck, parseDeckProgress, resolveInitialStepIndex, deckProgressKey } = require(path.join(output, 'deck.js'));
 const { computeQuizStats, parseQuizRecords, parseQuizStreak, selectQuizSession, splitBlankPrompt } = require(path.join(output, 'quiz.js'));
+const { STUDY_TRACKS, getTrackById, computeTrackProgress, relatedCardsFor, recommendTrackForWeakAreas } = require(path.join(output, 'tracks.js'));
+const { localDateKey, recordStudyActivity, computeDailyStreak, buildDailyRoutine } = require(path.join(output, 'dailyRoutine.js'));
+const { DIAGNOSTIC_AREA_ORDER, selectDiagnosticQuestions, evaluateDiagnostic, parseDiagnosticResult } = require(path.join(output, 'diagnostic.js'));
+const { extractQuickBite } = require(path.join(output, 'quickBite.js'));
+const { STUDY_BACKUP_VERSION, exportStudyBackup, parseStudyBackup, importStudyBackup } = require(path.join(output, 'backup.js'));
 after(() => rmSync(output, { recursive: true, force: true }));
 
 test('검색은 제목·태그·요약, 대소문자와 공백 분리 검색어를 지원한다', () => {
@@ -553,4 +560,217 @@ test('퀴즈 세션 구성(오늘의 10문제·오답노트·영역별), 빈칸 
   );
   assert.equal(deckWithQuiz.quizCount, 2);
   assert.deepEqual(deckWithQuiz.steps.map(s => s.kind), ['concept', 'quiz', 'concept', 'quiz', 'summary']);
+});
+
+test('5개 학습 코스의 모든 슬러그가 실존하며 코스 진행률과 연관 카드를 정확히 계산한다', () => {
+  const contentDirectory = path.join(root, 'apps/api/src/main/resources/content');
+  const slugs = new Set(readdirSync(contentDirectory).filter(name => name.endsWith('.md')).map(name => name.slice(0, -3)));
+  const bank = JSON.parse(readFileSync(path.join(web, 'content/quizzes.json'), 'utf8'));
+
+  assert.equal(STUDY_TRACKS.length, 5);
+  for (const track of STUDY_TRACKS) {
+    assert.equal(new Set(track.slugs).size, track.slugs.length, `${track.id}: 중복 슬러그`);
+    for (const slug of track.slugs) {
+      assert.ok(slugs.has(slug), `${track.id}: 존재하지 않는 슬러그 ${slug}`);
+      assert.ok(Array.isArray(bank[slug]) && bank[slug].length > 0, `${track.id}: 퀴즈 없음 ${slug}`);
+    }
+  }
+
+  const coreTrack = getTrackById('core-backend');
+  const fakeCards = coreTrack.slugs.map((slug, idx) => ({
+    id: `id-${idx}`,
+    area: slug.startsWith('database-') ? 'DATABASE' : 'BACKEND_DEV',
+    mode: 'CONCEPT',
+    title: slug,
+    slug,
+    summary: null,
+    coach: null,
+    difficulty: 3,
+    tags: ['API', 'DB'],
+    publishedAt: null,
+  }));
+  const records = { 'id-0': { done: '2026-12-15' } };
+  const progress = computeTrackProgress(coreTrack, fakeCards, records);
+  assert.equal(progress.total, coreTrack.slugs.length);
+  assert.equal(progress.doneCount, 1);
+  assert.equal(progress.nextCard.slug, coreTrack.slugs[1]);
+  assert.equal(progress.completed, false);
+
+  const related = relatedCardsFor(coreTrack.slugs[0], fakeCards, records, 3);
+  assert.equal(related.length, 3);
+  assert.ok(related.every(c => c.slug !== coreTrack.slugs[0]));
+  assert.equal(related[0].slug, coreTrack.slugs[1]);
+
+  assert.equal(recommendTrackForWeakAreas(['LOGISTICS', 'SYSTEM_DESIGN']), 'logistics-senior');
+  assert.equal(recommendTrackForWeakAreas(['AI']), 'ai-backend-10');
+  assert.equal(recommendTrackForWeakAreas(['DATABASE']), 'concurrency-db-10');
+});
+
+test('일일 학습 스트릭과 오늘의 3분 루틴 구성이 날짜 경계·오답 우선순위를 정확히 반영한다', () => {
+  const oldStorage = global.localStorage;
+  const oldWindow = global.window;
+  const store = new Map();
+  let events = 0;
+  global.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v),
+    removeItem: (k) => store.delete(k),
+  };
+  global.window = { dispatchEvent() { events++; } };
+  try {
+    const day1 = new Date(2026, 11, 13, 9, 0);
+    const day2 = new Date(2026, 11, 14, 9, 0);
+    const day3 = new Date(2026, 11, 15, 9, 0);
+    recordStudyActivity(day1);
+    recordStudyActivity(day2);
+    const streakBeforeToday = computeDailyStreak(JSON.parse(store.get('jobStudy::dailyActivity')), day3);
+    assert.equal(streakBeforeToday.currentDays, 2);
+    assert.equal(streakBeforeToday.studiedToday, false);
+    assert.equal(streakBeforeToday.recent7Days.length, 7);
+
+    recordStudyActivity(day3);
+    recordStudyActivity(day3);
+    const streakToday = computeDailyStreak(JSON.parse(store.get('jobStudy::dailyActivity')), day3);
+    assert.equal(streakToday.currentDays, 3);
+    assert.equal(streakToday.bestDays, 3);
+    assert.equal(streakToday.todayCount, 2);
+    assert.equal(streakToday.studiedToday, true);
+    assert.ok(events >= 4);
+
+    const broken = computeDailyStreak({ dates: [localDateKey(day1)], todayCount: 1, lastDate: localDateKey(day1) }, day3);
+    assert.equal(broken.currentDays, 0);
+  } finally {
+    global.localStorage = oldStorage;
+    global.window = oldWindow;
+  }
+
+  const track = getTrackById('core-backend');
+  const cards = track.slugs.map((slug, i) => ({
+    id: `c-${i}`, area: 'BACKEND_DEV', mode: 'CONCEPT', title: slug, slug, summary: '요약', coach: null, difficulty: 3, tags: ['t'], publishedAt: null,
+  }));
+  const quizEntries = track.slugs.slice(0, 4).map((slug, i) => ({
+    id: `q-${i}`, slug, cardId: `c-${i}`, cardTitle: slug, area: 'BACKEND_DEV', difficulty: 3,
+    type: 'scenario', topic: `T${i}`, prompt: `P${i}`, options: ['a', 'b', 'c', 'd'], answerIndex: 0, explanation: 'E',
+  }));
+  const plan = buildDailyRoutine({
+    cards,
+    records: {},
+    activeTrack: track,
+    quizEntries,
+    quizRecords: { 'q-2': { selectedIndex: 1, correct: false, attempts: 1, wrongCount: 1, updatedAt: '2026-12-15T00:00:00Z' } },
+    seed: 100,
+  });
+  assert.equal(plan.quizzes.length, 3);
+  assert.equal(plan.quizzes[0].id, 'q-2', '오답 문항이 루틴 퀴즈 첫 번째로 우선 포함돼야 한다');
+  assert.equal(plan.card.slug, track.slugs[0]);
+  assert.equal(plan.reason, 'track');
+  assert.equal(plan.estimatedMinutes, 3);
+});
+
+test('3분 진단 문항 선정(8영역), 점수/추천 코스 산출, 결과 파싱이 정확히 동작한다', () => {
+  const bank = JSON.parse(readFileSync(path.join(web, 'content/quizzes.json'), 'utf8'));
+  const entries = [];
+  for (const [slug, qs] of Object.entries(bank)) {
+    const area = slug.startsWith('system-design-') ? 'SYSTEM_DESIGN'
+      : slug.startsWith('logistics-') ? 'LOGISTICS'
+      : slug.startsWith('backend-architecture-') ? 'BACKEND_ARCHITECTURE'
+      : slug.startsWith('backend-') ? 'BACKEND_DEV'
+      : slug.startsWith('database-') ? 'DATABASE'
+      : slug.startsWith('infra-') ? 'INFRA'
+      : slug.startsWith('cs-') ? 'CS'
+      : 'AI';
+    for (const q of qs) {
+      entries.push({ ...q, slug, cardId: `cid-${slug}`, cardTitle: slug, area, difficulty: 3 });
+    }
+  }
+  const selected = selectDiagnosticQuestions(entries);
+  assert.equal(selected.length, 8);
+  assert.deepEqual(selected.map(q => q.area), DIAGNOSTIC_AREA_ORDER);
+
+  // 모두 정답
+  const allRight = Object.fromEntries(selected.map(q => [q.id, q.answerIndex]));
+  const perfect = evaluateDiagnostic(selected, allRight, '2026-12-15T12:00:00Z');
+  assert.equal(perfect.overallPct, 100);
+  assert.equal(perfect.weakAreas.length, 0);
+  assert.equal(perfect.recommendedTrackId, 'system-design-15');
+
+  // 물류+시스템 디자인만 오답
+  const logisticsWeak = { ...allRight, [selected[0].id]: (selected[0].answerIndex + 1) % 4, [selected[1].id]: (selected[1].answerIndex + 1) % 4 };
+  const logiEval = evaluateDiagnostic(selected, logisticsWeak);
+  assert.deepEqual(logiEval.weakAreas, ['SYSTEM_DESIGN', 'LOGISTICS']);
+  assert.equal(logiEval.recommendedTrackId, 'logistics-senior');
+
+  // 유효성 복원/거부
+  assert.deepEqual(parseDiagnosticResult(JSON.stringify(logiEval)), logiEval);
+  assert.equal(parseDiagnosticResult('{broken'), null);
+  assert.equal(parseDiagnosticResult(JSON.stringify({ ...logiEval, version: 99 })), null);
+});
+
+test('전체 133개 카드에서 Quick Bite 요약·핵심 3포인트·워밍업 퀴즈가 정상 추출된다', () => {
+  const contentDirectory = path.join(root, 'apps/api/src/main/resources/content');
+  const guides = JSON.parse(readFileSync(path.join(web, 'content/answer-guides.json'), 'utf8'));
+  const bank = JSON.parse(readFileSync(path.join(web, 'content/quizzes.json'), 'utf8'));
+  const files = readdirSync(contentDirectory).filter(name => name.endsWith('.md')).sort();
+  assert.equal(files.length, 133);
+
+  let diagramCards = 0;
+  for (const file of files) {
+    const slug = file.slice(0, -3);
+    const raw = readFileSync(path.join(contentDirectory, file), 'utf8');
+    const parts = raw.split('---');
+    const fm = parts[1];
+    const body = parts.slice(2).join('---').trim();
+    const titleMatch = fm.match(/^title:\s*(.+)$/m);
+    const summaryMatch = fm.match(/^summary:\s*(.+)$/m);
+    const title = titleMatch ? titleMatch[1].trim().replace(/^"|"$/g, '') : slug;
+    const summary = summaryMatch ? summaryMatch[1].trim().replace(/^"|"$/g, '') : null;
+
+    const qb = extractQuickBite({ title, summary, contentMd: body }, bank[slug], guides[slug]);
+    assert.ok(qb.takeaway && qb.takeaway.length > 0, `${slug}: takeaway 비어 있음`);
+    assert.ok(qb.keyPoints.length >= 1 && qb.keyPoints.length <= 3, `${slug}: keyPoints 길이=${qb.keyPoints.length}`);
+    assert.ok(qb.warmupQuiz && qb.warmupQuiz.options.length === 4, `${slug}: warmupQuiz 없음`);
+    if (qb.keyDiagramSource) diagramCards++;
+  }
+  assert.ok(diagramCards >= 100, `Mermaid 다이어그램 추출 수 부족: ${diagramCards}`);
+});
+
+test('학습 기록 JSON 백업/복원은 jobStudy:: 키만 안전하게 다루고 손상·오염 입력을 거부한다', () => {
+  const oldStorage = global.localStorage;
+  const oldWindow = global.window;
+  const data = new Map([
+    ['jobStudy::activeTrack', 'core-backend'],
+    ['jobStudy::done::c1', '2026-12-15'],
+    ['unrelated::secret', 'should-not-export'],
+  ]);
+  let events = 0;
+  global.localStorage = {
+    get length() { return data.size; },
+    key: (i) => Array.from(data.keys())[i] ?? null,
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => data.set(k, v),
+    removeItem: (k) => data.delete(k),
+  };
+  global.window = { dispatchEvent() { events++; } };
+  try {
+    const rawBackup = exportStudyBackup('2026-12-15T12:00:00Z');
+    const parsed = JSON.parse(rawBackup);
+    assert.equal(parsed.version, STUDY_BACKUP_VERSION);
+    assert.equal(parsed.entries['jobStudy::activeTrack'], 'core-backend');
+    assert.equal(parsed.entries['unrelated::secret'], undefined);
+
+    data.clear();
+    const res = importStudyBackup(rawBackup);
+    assert.equal(res.ok, true);
+    assert.equal(res.restoredCount, 2);
+    assert.equal(data.get('jobStudy::activeTrack'), 'core-backend');
+    assert.equal(events, 1);
+
+    assert.equal(parseStudyBackup('{bad').ok, false);
+    assert.equal(parseStudyBackup(JSON.stringify({ version: 2, exportedAt: 'x', entries: {} })).ok, false);
+    assert.equal(parseStudyBackup(JSON.stringify({ version: 1, exportedAt: 'x', entries: { 'other::key': '1' } })).ok, false);
+    assert.equal(importStudyBackup('{"version":1,"exportedAt":"x","entries":{"__proto__":"evil"}}').ok, false);
+  } finally {
+    global.localStorage = oldStorage;
+    global.window = oldWindow;
+  }
 });

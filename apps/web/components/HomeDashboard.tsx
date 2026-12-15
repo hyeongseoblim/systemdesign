@@ -3,16 +3,28 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import InstallApp from "@/components/InstallApp";
+import StudyBackupControl from "@/components/StudyBackupControl";
+import TrackSelector from "@/components/TrackSelector";
 import { AreaBadge, StudyStateBadge } from "@/components/StudyBadges";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { AREA_LABELS, stripMd, type CardSummary, type TopicArea } from "@/lib/api";
+import { readDailyStreak, type DailyStreakSummary } from "@/lib/dailyRoutine";
 import { AreaIcon } from "@/lib/design";
+import { readDiagnosticResult, type DiagnosticResult } from "@/lib/diagnostic";
 import { homeLearning, randomRecommendation } from "@/lib/home";
 import { readQuizRecords, readQuizStreak } from "@/lib/quiz";
 import { STARTER_LESSONS } from "@/lib/starterPath";
-import type { DeckSummary, StudyRecord } from "@/lib/study";
+import {
+  computeTrackProgress,
+  getTrackById,
+  readActiveTrackId,
+  writeActiveTrackId,
+  type TrackId,
+} from "@/lib/tracks";
+import { needsReview, type DeckSummary, type StudyRecord } from "@/lib/study";
+import "@/styles/tracks-routine.css";
 
 const TOPIC_HINTS: Record<TopicArea, string> = {
   SYSTEM_DESIGN: "분산 시스템 · 확장성 · 일관성",
@@ -33,10 +45,13 @@ export default function HomeDashboard({ cards, records, decks = {}, ready, loadi
   const state = homeLearning(cards, records);
   const [randomId, setRandomId] = useState<string>();
   const [quizSummary, setQuizSummary] = useState<{ solved: number; wrong: number; streak: number } | null>(null);
+  const [activeTrackId, setActiveTrackId] = useState<TrackId | null>(null);
+  const [dailyStreak, setDailyStreak] = useState<DailyStreakSummary | null>(null);
+  const [diagnosticResult, setDiagnosticResult] = useState<DiagnosticResult | null>(null);
   const randomCard = cards.find(card => card.id === randomId);
 
   useEffect(() => {
-    function refreshQuiz() {
+    function refreshHomeMeta() {
       const recs = Object.values(readQuizRecords());
       const st = readQuizStreak();
       setQuizSummary({
@@ -44,23 +59,40 @@ export default function HomeDashboard({ cards, records, decks = {}, ready, loadi
         wrong: recs.filter((r) => !r.correct).length,
         streak: st.current,
       });
+      setActiveTrackId(readActiveTrackId());
+      setDailyStreak(readDailyStreak());
+      setDiagnosticResult(readDiagnosticResult());
     }
-    refreshQuiz();
-    window.addEventListener("study-change", refreshQuiz);
-    window.addEventListener("storage", refreshQuiz);
+    refreshHomeMeta();
+    window.addEventListener("study-change", refreshHomeMeta);
+    window.addEventListener("storage", refreshHomeMeta);
     return () => {
-      window.removeEventListener("study-change", refreshQuiz);
-      window.removeEventListener("storage", refreshQuiz);
+      window.removeEventListener("study-change", refreshHomeMeta);
+      window.removeEventListener("storage", refreshHomeMeta);
     };
   }, []);
   const settled = ready && !loading && !error;
-  const primaryTitle = state.action === "continue"
+  const activeTrack = getTrackById(activeTrackId);
+  const trackProgress = activeTrack ? computeTrackProgress(activeTrack, cards, records) : undefined;
+  const trackOverride =
+    activeTrack && trackProgress?.nextCard && state.action !== "continue"
+      ? trackProgress.nextCard
+      : undefined;
+  const effectivePrimary = trackOverride ?? state.primary;
+  const effectiveAction = trackOverride
+    ? needsReview(records[trackOverride.id] ?? {})
+      ? "review"
+      : "track"
+    : state.action;
+  const primaryTitle = effectiveAction === "continue"
     ? "이어서 학습"
-    : state.action === "review"
+    : effectiveAction === "review"
       ? "지금 복습할 한 장"
-      : state.action === "starter"
-        ? "첫 학습 시작하기"
-        : "다음 학습";
+      : effectiveAction === "track" && activeTrack && trackProgress
+        ? `${activeTrack.title} · ${trackProgress.doneCount}/${trackProgress.total}`
+        : effectiveAction === "starter"
+          ? "첫 학습 시작하기"
+          : "다음 학습";
 
   function lessonCard(card: CardSummary, label?: string) {
     const record = records[card.id] ?? {};
@@ -101,24 +133,31 @@ export default function HomeDashboard({ cards, records, decks = {}, ready, loadi
     return card ? lessonCard(card, `시작 ${i + 1}`) : null;
   });
 
-  const primary = ready && (settled || state.action === "continue" || state.primary?.slug === STARTER_LESSONS[0].slug)
-    ? state.primary
+  const primary = ready && (settled || effectiveAction === "continue" || effectivePrimary?.slug === STARTER_LESSONS[0].slug)
+    ? effectivePrimary
     : undefined;
   const primaryStarter = STARTER_LESSONS.find(lesson => lesson.slug === primary?.slug);
   const primaryDeck = primary ? decks[primary.id] : undefined;
-  const primaryHref = primary ? `${cardHref(primary.id)}${state.action === "continue" ? "#resume" : ""}` : "/?view=explore";
+  const primaryHref = primary ? `${cardHref(primary.id)}${effectiveAction === "continue" ? "#resume" : ""}` : "/?view=explore";
   const primaryLabel = !primary
     ? "전체 카드 보기"
-    : state.action === "continue"
+    : effectiveAction === "continue"
       ? "이어서 학습하기"
-      : state.action === "review"
+      : effectiveAction === "review"
         ? "한 장 복습하기"
-        : "이 한 장 시작하기";
+        : effectiveAction === "track"
+          ? "코스 다음 장 시작하기"
+          : "이 한 장 시작하기";
 
   return (
     <div className="home-dashboard">
       <header className="home-heading">
         <h2>오늘의 학습</h2>
+        {dailyStreak && dailyStreak.currentDays > 0 && (
+          <span className="home-streak-pill" aria-label={`연속 학습 ${dailyStreak.currentDays}일`}>
+            🔥 {dailyStreak.currentDays}일 연속
+          </span>
+        )}
       </header>
 
       <section className="home-focus" aria-label="지금 학습할 한 장" aria-busy={!primary && (!ready || loading)}>
@@ -130,7 +169,7 @@ export default function HomeDashboard({ cards, records, decks = {}, ready, loadi
           )}
           <div className="home-focus-caption">
             <Badge
-              variant={primary ? (state.action === "review" ? "warning" : "info") : error ? "error" : "neutral"}
+              variant={primary ? (effectiveAction === "review" ? "warning" : "info") : error ? "error" : "neutral"}
               label={primary ? primaryTitle : error ? "목록을 다시 확인해 주세요" : "학습 준비 중"}
             />
             <span>{primary ? AREA_LABELS[primary.area] : "내 학습 기록 확인"}</span>
@@ -153,9 +192,9 @@ export default function HomeDashboard({ cards, records, decks = {}, ready, loadi
           </p>
           <div className="home-focus-footer">
             <span>
-              {primaryDeck && state.action === "continue"
+              {primaryDeck && effectiveAction === "continue"
                 ? `${primaryDeck.stepIndex + 1}/${primaryDeck.totalSteps} 스텝 진행 중${primaryDeck.confusedCount > 0 ? ` · 헷갈림 ${primaryDeck.confusedCount}` : ""}`
-                : <>스텝 읽기 <b aria-hidden="true">→</b> 중간 확인 <b aria-hidden="true">→</b> 마무리</>}
+                : <>2분 요약 <b aria-hidden="true">→</b> 스텝 학습 <b aria-hidden="true">→</b> 마무리</>}
             </span>
             <Button
               as={Link}
@@ -185,41 +224,108 @@ export default function HomeDashboard({ cards, records, decks = {}, ready, loadi
         </nav>
       </div>
 
-      <section className="home-quiz-banner" aria-label="퀴즈로 빠르게 점검하기">
+      <section className="home-quiz-banner" aria-label="오늘의 3분 루틴과 퀴즈">
         <Card className="home-quiz-card">
           <div className="home-quiz-copy">
             <div className="home-quiz-badges">
-              <Badge variant="info" label="퀴즈 모드" />
+              <Badge variant="info" label="오늘의 3분 루틴" />
+              {dailyStreak && dailyStreak.currentDays > 0 && (
+                <span className="quiz-streak-pill">🔥 {dailyStreak.currentDays}일 연속</span>
+              )}
               {quizSummary && quizSummary.streak >= 2 && (
-                <span className="quiz-streak-pill">🔥 {quizSummary.streak}연속</span>
+                <span className="quiz-streak-pill">⚡ {quizSummary.streak}연속 정답</span>
               )}
               {quizSummary && quizSummary.wrong > 0 && (
                 <span className="home-quiz-wrong-note">오답 {quizSummary.wrong}개</span>
               )}
             </div>
-            <h2>탭으로 푸는 오늘의 10문제</h2>
-            <p>실전 시나리오 4지선다와 빈칸 키워드 퀴즈로 이동 중에도 가볍게 점검해 보세요.</p>
+            <h2>부담 없이 3분만, 퀴즈 3문제 + 핵심 1장</h2>
+            <p>워밍업 퀴즈 3문제와 추천 카드 핵심 요약으로 이동 중에도 가볍게 감각을 유지해 보세요.</p>
           </div>
           <div className="home-quiz-actions">
             <Button
               as={Link}
-              href="/quiz?start=daily"
+              href="/routine"
               className="app-control"
               variant="primary"
-              label="오늘의 10문제 →"
+              label="오늘의 3분 루틴 →"
             />
             <Button
               as={Link}
-              href={quizSummary && quizSummary.wrong > 0 ? "/quiz?start=wrong" : "/quiz"}
+              href="/quiz?start=daily"
               className="app-control"
               variant="secondary"
-              label={quizSummary && quizSummary.wrong > 0 ? `오답 ${quizSummary.wrong}문제` : "영역별 퀴즈"}
+              label="오늘의 10문제 →"
+            />
+            {quizSummary && quizSummary.wrong > 0 && (
+              <Button
+                as={Link}
+                href="/quiz?start=wrong"
+                className="app-control"
+                variant="ghost"
+                label={`오답 ${quizSummary.wrong}문제`}
+              />
+            )}
+          </div>
+        </Card>
+      </section>
+
+      <section className="home-diagnostic-banner" aria-label="3분 백엔드 실력 진단">
+        <Card className="home-diagnostic-card">
+          <div className="home-diagnostic-copy">
+            <div className="home-quiz-badges">
+              <Badge
+                variant={diagnosticResult ? (diagnosticResult.overallPct >= 80 ? "success" : "info") : "neutral"}
+                label={diagnosticResult ? `진단 점수 ${diagnosticResult.overallPct}%` : "3분 실력 진단"}
+              />
+              {diagnosticResult && diagnosticResult.weakAreas.length > 0 && (
+                <span className="home-diag-weak">
+                  보완 추천: {diagnosticResult.weakAreas.map((area) => AREA_LABELS[area]).join(" · ")}
+                </span>
+              )}
+            </div>
+            <h2>
+              {diagnosticResult
+                ? "내 백엔드 영역별 준비도 리포트"
+                : "어디서부터 시작할지 막막하다면?"}
+            </h2>
+            <p>
+              {diagnosticResult
+                ? diagnosticResult.recommendedTrackReason
+                : "8개 영역 실전 시나리오 8문항을 3분 만에 풀고 약점과 맞춤 코스를 찾아보세요."}
+            </p>
+          </div>
+          <div className="home-diagnostic-actions">
+            <Button
+              as={Link}
+              href="/diagnostic"
+              className="app-control"
+              variant="secondary"
+              label={diagnosticResult ? "진단 리포트 보기 →" : "3분 실력 진단 시작 →"}
             />
           </div>
         </Card>
       </section>
 
-      {settled && !state.started && (
+      {settled && (
+        <TrackSelector
+          cards={cards}
+          records={records}
+          activeTrackId={activeTrackId}
+          onSelectTrack={(id) => {
+            writeActiveTrackId(id);
+            setActiveTrackId(id);
+          }}
+          onClearTrack={() => {
+            writeActiveTrackId(null);
+            setActiveTrackId(null);
+          }}
+          cardHref={cardHref}
+          rememberPosition={rememberPosition}
+        />
+      )}
+
+      {settled && !state.started && !activeTrackId && (
         <section aria-label="초기 학습 안내">
           <div className="home-section-title">
             <h2>처음이라면, 이 5장부터</h2>
@@ -315,6 +421,7 @@ export default function HomeDashboard({ cards, records, decks = {}, ready, loadi
 
       <footer className="home-footer">
         <InstallApp />
+        <StudyBackupControl />
         <p className="home-storage-note">학습 기록은 이 브라우저에 저장돼요. 잠깐 멈춰도 다음에 이어갈 수 있어요.</p>
       </footer>
     </div>

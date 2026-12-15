@@ -284,6 +284,115 @@ try {
       await context.close();
     }
   }
+  {
+    // 14. 3분 백엔드 실력 진단: 8문항 풀이 -> 리포트 -> 추천 코스 활성화 -> 홈 반영
+    const { context, page: p } = await page(390);
+    try {
+      await p.goto(base + '/diagnostic');
+      await expect(p.locator('.diag-intro-card')).toBeVisible();
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
+      await p.getByRole('button', { name: '진단 시작하기 (8문항) →', exact: true }).click();
+      for (let i = 0; i < 8; i++) {
+        await expect(p.locator('.quiz-card .quiz-option')).toHaveCount(4);
+        await p.locator('.quiz-card .quiz-option').first().click();
+        await expect(p.locator('.quiz-feedback')).toBeVisible();
+        await p.locator('.deck-dock-primary').click();
+      }
+      await expect(p.locator('.diag-score-pct')).toBeVisible();
+      await expect(p.locator('.diag-area-row')).toHaveCount(8);
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
+      await p.getByRole('button', { name: '이 코스 시작하기 →', exact: true }).click();
+      await expect(p.locator('.home-focus')).toHaveAttribute('aria-busy', 'false');
+      await expect(p.locator('.track-active-card')).toBeVisible();
+      await expect(p.locator('.home-diagnostic-card')).toContainText('진단 리포트 보기 →');
+      record({ flow: 'diagnostic-8q-report-and-activate-track', passed: true });
+    } finally {
+      await context.close();
+    }
+  }
+  {
+    // 15. 오늘의 3분 루틴: 워밍업 3문제 -> 추천 카드 확인 -> 루틴 완료 -> 스트릭 저장
+    const { context, page: p } = await page(390);
+    try {
+      await p.goto(base + '/routine');
+      await expect(p.locator('.routine-shell .quiz-card .quiz-option')).toHaveCount(4);
+      for (let guard = 0; guard < 5; guard++) {
+        if (await p.locator('.routine-card-preview').isVisible()) break;
+        await p.locator('.quiz-card .quiz-option').first().click();
+        await expect(p.locator('.quiz-feedback')).toBeVisible();
+        await p.locator('.deck-dock-primary').click();
+      }
+      await expect(p.locator('.routine-card-preview')).toBeVisible();
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
+      await p.locator('.routine-card-actions').getByRole('button', { name: '오늘 루틴 완료하기 ✓', exact: true }).click();
+      await expect(p.locator('.routine-done-card')).toBeVisible();
+      await expect(p.locator('.routine-day-dot.is-active').first()).toBeVisible();
+      assert.ok(await p.evaluate(() => Boolean(localStorage.getItem('jobStudy::dailyActivity'))));
+      record({ flow: 'daily-routine-3min-and-streak', passed: true });
+    } finally {
+      await context.close();
+    }
+  }
+  {
+    // 16. 2분 요약(Quick Bite) 모드, 워밍업 퀴즈, 심화 전환 및 연관 카드 노출
+    const { context, page: p } = await page(320);
+    try {
+      await p.goto(`${base}/cards/${regular.id}?mode=quick`);
+      await expect(p.locator('.quickbite-view')).toBeVisible();
+      await expect(p.locator('.quickbite-takeaway')).toBeVisible();
+      const pointCount = await p.locator('.quickbite-point').count();
+      assert.ok(pointCount >= 1 && pointCount <= 3, `unexpected keyPoints count: ${pointCount}`);
+      await expect(p.locator('.related-cards-section')).toBeVisible();
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
+      await p.locator('.quickbite-quiz .quiz-option').first().click();
+      await expect(p.locator('.quickbite-quiz .quiz-feedback')).toBeVisible();
+      await p.locator('.quickbite-cta-secondary').click();
+      await expect(p.locator('.deck-seg-bar')).toBeVisible();
+      await expect(p.locator('.deck-quick-nudge')).toBeVisible();
+      await p.locator('.deck-map-toggle').click();
+      await p.locator('.deck-drawer-item').last().click();
+      await expect(p.locator('.deck-summary-card')).toBeVisible();
+      await expect(p.locator('.related-cards-section')).toBeVisible();
+      record({ flow: 'quick-bite-mode-and-related-cards', passed: true });
+    } finally {
+      await context.close();
+    }
+  }
+  {
+    // 17. 오프라인 /quiz 동작 + JSON 학습 기록 백업/복원
+    const { context, page: p } = await page(390);
+    try {
+      await home(p);
+      await p.waitForFunction(() => navigator.serviceWorker.controller !== null);
+      await p.goto(base + '/quiz');
+      await expect(p.locator('.quiz-lobby')).toBeVisible();
+      await context.setOffline(true);
+      await p.goto(base + '/quiz');
+      await expect(p.locator('.quiz-lobby')).toBeVisible();
+      await p.getByRole('button', { name: '오늘의 10문제 시작 →', exact: true }).click();
+      await expect(p.locator('.quiz-runner')).toBeVisible();
+      await context.setOffline(false);
+
+      await home(p);
+      await expect(p.locator('.backup-control')).toBeVisible();
+      const sampleBackup = JSON.stringify({
+        version: 1,
+        exportedAt: '2026-12-15T12:00:00Z',
+        entries: { 'jobStudy::activeTrack': 'logistics-senior' },
+      });
+      await p.locator('.backup-control input[type="file"]').setInputFiles({
+        name: 'backup.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(sampleBackup, 'utf8'),
+      });
+      await expect(p.locator('.backup-status')).toContainText('복원했어요');
+      assert.equal(await p.evaluate(() => localStorage.getItem('jobStudy::activeTrack')), 'logistics-senior');
+      await expect(p.locator('.track-active-card')).toContainText('커머스·물류 시니어 14강');
+      record({ flow: 'offline-quiz-and-backup', passed: true });
+    } finally {
+      await context.close();
+    }
+  }
   await writeFile(`${output}/results.json`, JSON.stringify(results, null, 2));
   console.log(JSON.stringify(results, null, 2));
 } finally { await browser.close(); }

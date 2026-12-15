@@ -13,8 +13,15 @@ const tabs = [
 export default function AppNavigation() {
   const pathname = usePathname();
   const params = useSearchParams();
-  // 학습과 대화 화면은 콘텐츠에 집중하고 기존 뒤로 가기를 사용한다.
-  if (pathname.startsWith("/cards/") || pathname.startsWith("/interview/")) return null;
+  // 학습과 대화, 진단/루틴 화면은 콘텐츠에 집중하고 상단 뒤로 가기를 사용한다.
+  if (
+    pathname.startsWith("/cards/") ||
+    pathname.startsWith("/interview/") ||
+    pathname.startsWith("/diagnostic") ||
+    pathname.startsWith("/routine")
+  ) {
+    return null;
+  }
   const active = pathname === "/quiz" ? "quiz" : pathname === "/interview" ? "interview" : params.get("view") === "review" ? "review" : params.get("view") === "explore" || ["area", "mode", "difficulty", "study", "q"].some(key => params.has(key)) ? "explore" : "home";
   return <nav className="app-navigation" aria-label="주요 메뉴">{tabs.map(tab =>
     <Link key={tab.id} href={tab.href} className={active === tab.id ? "selected" : undefined} aria-current={active === tab.id ? "page" : undefined}>

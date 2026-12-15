@@ -3,7 +3,7 @@ import type { QuizQuestion } from "./quiz";
 import { sectionId } from "./reading";
 import type { StarterLesson } from "./starterPath";
 
-export type DeckViewMode = "step" | "full";
+export type DeckViewMode = "quick" | "step" | "full";
 
 export type DeckStep =
   | {
@@ -346,7 +346,8 @@ export function parseDeckProgress(raw: string | null): DeckProgress | null {
     const confusedIds = Array.isArray(obj.confusedIds)
       ? [...new Set(obj.confusedIds.filter((v): v is string => typeof v === "string"))]
       : [];
-    const viewMode: DeckViewMode = obj.viewMode === "full" ? "full" : "step";
+    const viewMode: DeckViewMode =
+      obj.viewMode === "full" ? "full" : obj.viewMode === "quick" ? "quick" : "step";
     const starterDeep = obj.starterDeep === true;
     return {
       stepId: obj.stepId,

@@ -5,6 +5,8 @@ import type { QuizBank, QuizEntry } from "@/lib/quiz";
 import quizBankRaw from "@/content/quizzes.json";
 import DiagnosticFlow from "@/components/DiagnosticFlow";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "3분 백엔드 실력 진단 — STUDY WITH JOB",
   description:

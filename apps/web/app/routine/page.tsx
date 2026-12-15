@@ -5,6 +5,8 @@ import type { QuizBank, QuizEntry } from "@/lib/quiz";
 import quizBankRaw from "@/content/quizzes.json";
 import RoutineRunner from "@/components/RoutineRunner";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "오늘의 3분 루틴 — STUDY WITH JOB",
   description: "워밍업 퀴즈 3문제와 핵심 카드 1장으로 매일 가볍게 이어가는 학습 루틴",

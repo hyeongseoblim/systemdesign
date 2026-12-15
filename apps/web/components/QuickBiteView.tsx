@@ -6,6 +6,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { readQuizRecords, saveQuizAttempt, type QuizQuestion } from "@/lib/quiz";
+import { recordStudyActivity } from "@/lib/dailyRoutine";
 import type { QuickBiteSummary } from "@/lib/quickBite";
 import CardDiagram from "./CardDiagram";
 import QuizCard from "./QuizCard";
@@ -48,6 +49,7 @@ export default function QuickBiteView({
     if (!warmupQuiz) return;
     setSelectedIndex(optionIndex);
     const { saved } = saveQuizAttempt(warmupQuiz.id, optionIndex, warmupQuiz.answerIndex);
+    if (saved) recordStudyActivity();
     setStorageError(!saved);
   }
 

@@ -11,6 +11,14 @@
   "orientation": "any",
   "shortcuts": [
     {
+      "name": "오늘의 3분 루틴",
+      "url": "/routine"
+    },
+    {
+      "name": "3분 백엔드 실력 진단",
+      "url": "/diagnostic"
+    },
+    {
       "name": "학습 카드 탐색",
       "url": "/?view=explore"
     },
