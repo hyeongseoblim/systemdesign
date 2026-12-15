@@ -1,0 +1,676 @@
+/* ─────────────────────────────────────────────
+   3분 백엔드 실력 진단 (/diagnostic)
+   ───────────────────────────────────────────── */
+
+.diag-shell {
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.diag-loading {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ── Topbar ── */
+.diag-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.diag-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.diag-topbar-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.diag-area-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--area-c, var(--accent));
+  background: color-mix(in srgb, var(--area-c, var(--accent)) 14%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--area-c, var(--accent)) 30%, var(--border));
+  max-width: 100%;
+}
+
+.diag-counter {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ── Intro ── */
+.diag-intro-card {
+  padding: 24px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.diag-intro-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.diag-intro-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diag-intro-head h1 {
+  margin: 0;
+  font-size: 25px;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--text-strong);
+  word-break: keep-all;
+}
+
+.diag-intro-head p {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--muted);
+  word-break: keep-all;
+}
+
+.diag-meta-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.diag-meta-item {
+  padding: 12px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  text-align: center;
+  min-width: 0;
+}
+
+.diag-meta-item strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.diag-meta-item span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.diag-area-preview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.diag-area-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--area-c, var(--accent));
+  font-size: 12.5px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.diag-area-chip span {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diag-intro-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.diag-saved-banner {
+  padding: 16px 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.diag-saved-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.diag-saved-copy strong {
+  font-size: 14.5px;
+  color: var(--text-strong);
+}
+
+.diag-saved-copy span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.diag-saved-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ── Running progress bar ── */
+.diag-progress-box {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.diag-seg-bar {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.diag-seg {
+  height: 10px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 90%, transparent);
+  cursor: pointer;
+  position: relative;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+/* 44px 터치 타깃 확장 (시각 높이는 10px 유지) */
+.diag-seg::after {
+  content: "";
+  position: absolute;
+  inset: -17px 0;
+}
+
+.diag-seg.is-done {
+  background: var(--co-tip);
+}
+
+.diag-seg.is-wrong {
+  background: var(--co-warn);
+}
+
+.diag-seg.is-current {
+  background: var(--area-c, var(--accent));
+  transform: scaleY(1.25);
+}
+
+.diag-progress-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.diag-progress-topic {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.diag-progress-count {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.diag-keyboard-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ── Report ── */
+.diag-hero-card {
+  padding: 24px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.diag-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.diag-completed-at {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.diag-score-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.diag-score-pct {
+  margin: 0;
+  font-size: 44px;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--text-strong);
+}
+
+.diag-score-fraction {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.diag-overall-bar {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 85%, transparent);
+  overflow: hidden;
+}
+
+.diag-overall-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.35s ease;
+}
+
+.diag-overall-fill.is-strong {
+  background: var(--co-tip);
+}
+
+.diag-overall-fill.is-weak {
+  background: var(--co-warn);
+}
+
+.diag-hero-summary {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+  word-break: keep-all;
+}
+
+/* ── Weak Areas Summary ── */
+.diag-weak-card {
+  padding: 18px 20px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.diag-weak-card.is-perfect {
+  border-color: color-mix(in srgb, var(--co-tip) 38%, var(--border));
+  background: color-mix(in srgb, var(--co-tip) 6%, var(--card));
+}
+
+.diag-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diag-section-head h2 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.diag-section-sub {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.diag-weak-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.diag-weak-item {
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--area-c, var(--co-warn)) 32%, var(--border));
+  background: color-mix(in srgb, var(--area-c, var(--co-warn)) 6%, var(--bg));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.diag-weak-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--area-c, var(--accent));
+}
+
+.diag-weak-item-head strong {
+  font-size: 14.5px;
+  color: var(--text-strong);
+}
+
+.diag-weak-item-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: none;
+  word-break: keep-all;
+}
+
+.diag-weak-item-link:hover {
+  text-decoration: underline;
+}
+
+.diag-perfect-text {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+  word-break: keep-all;
+}
+
+/* ── Recommended Track Card ── */
+.diag-track-card {
+  padding: 20px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: color-mix(in srgb, var(--accent) 6%, var(--card));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.diag-track-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diag-track-count {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.diag-track-card h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--text-strong);
+  word-break: keep-all;
+}
+
+.diag-track-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.diag-track-reason {
+  margin: 0;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 13.5px;
+  color: var(--text);
+  word-break: keep-all;
+}
+
+.diag-track-cta {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+/* ── 8-Area Readiness Bar Chart ── */
+.diag-areas-card {
+  padding: 20px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.diag-area-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.diag-area-row {
+  padding: 13px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.diag-area-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diag-area-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--area-c, var(--accent));
+  min-width: 0;
+}
+
+.diag-area-name strong {
+  font-size: 14.5px;
+  color: var(--text-strong);
+}
+
+.diag-area-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diag-area-pct {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+  min-width: 34px;
+  text-align: right;
+}
+
+.diag-bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 85%, transparent);
+  overflow: hidden;
+}
+
+.diag-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--area-c, var(--accent));
+  transition: width 0.3s ease;
+}
+
+.diag-bar-fill.is-strong {
+  background: var(--co-tip);
+}
+
+.diag-bar-fill.is-weak {
+  background: var(--co-warn);
+}
+
+.diag-area-row-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diag-area-card-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+  word-break: keep-all;
+  min-width: 0;
+}
+
+.diag-area-card-link:hover {
+  text-decoration: underline;
+}
+
+/* ── Report Secondary Actions ── */
+.diag-report-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 4px 0 8px;
+}
+
+.diag-copy-status {
+  margin: 0;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--co-tip);
+}
+
+/* ── Responsive (<= 640px & 320px safe) ── */
+@media (max-width: 640px) {
+  .diag-intro-card,
+  .diag-hero-card,
+  .diag-weak-card,
+  .diag-track-card,
+  .diag-areas-card {
+    padding: 16px;
+  }
+
+  .diag-intro-head h1 {
+    font-size: 21px;
+  }
+
+  .diag-area-preview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .diag-weak-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .diag-score-pct {
+    font-size: 36px;
+  }
+
+  .diag-intro-actions .app-control,
+  .diag-saved-actions .app-control,
+  .diag-track-cta .app-control,
+  .diag-report-actions .app-control {
+    flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 380px) {
+  .diag-meta-row {
+    grid-template-columns: 1fr;
+  }
+
+  .diag-area-preview {
+    grid-template-columns: 1fr;
+  }
+}
