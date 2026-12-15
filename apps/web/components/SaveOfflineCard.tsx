@@ -15,7 +15,7 @@ export default function SaveOfflineCard({ cardId }: { cardId: string }) {
       if (!window.caches) return;
       try {
         const path = `/cards/${encodeURIComponent(cardId)}`;
-        const pages = await caches.open("study-with-job-pages-v5");
+        const pages = await caches.open("study-with-job-pages-v6");
         const match = await pages.match(path) || await pages.match(location.href);
         if (active && match) setAlreadyCached(true);
       } catch {
@@ -57,13 +57,13 @@ export default function SaveOfflineCard({ cardId }: { cardId: string }) {
           }
         }
 
-        const assetCache = await caches.open("study-with-job-assets-v5");
+        const assetCache = await caches.open("study-with-job-assets-v6");
         await Promise.all([...assets].map(async url => {
           const asset = await fetch(url, { signal: AbortSignal.timeout(15000) });
           if (!asset.ok || !await assetCache.match(url)) throw new Error("Card asset unavailable");
         }));
 
-        const pages = await caches.open("study-with-job-pages-v5");
+        const pages = await caches.open("study-with-job-pages-v6");
         // Move the saved card to the end of the same history used by the service worker.
         await pages.delete(path);
         await pages.put(path, response);
